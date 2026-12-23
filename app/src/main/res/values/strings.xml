@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lycra Centering Pro</string>
+    <string name="app_title_upper">LYCRA CENTERING PRO</string>
+    <string name="app_subtitle">528-Spindle Ring Machine Inspection</string>
+    <string name="developer_button_text">Developed by Inaya\'s Home Software</string>
+    <string name="developer_name">Inaya\'s Home Software</string>
+    <string name="developer_facebook_url">https://www.facebook.com/share/1A6qd1doJg/</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_inspect">Inspect</string>
+    <string name="nav_history">History</string>
+    <string name="nav_reports">Reports</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_about">About</string>
+    <string name="rotate_hint">Tip: Rotate phone to landscape for widest dual-side spindle view</string>
+    <string name="empty_history_title">No Inspections Yet</string>
+    <string name="empty_history_body">Enter any machine number on Home to launch your first 528-spindle centering check.</string>
+    <string name="empty_reports_title">No Reports Available</string>
+    <string name="empty_reports_body">Reports are generated automatically for every inspection session.</string>
+</resources>

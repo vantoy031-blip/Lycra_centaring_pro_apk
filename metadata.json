@@ -1,0 +1,6 @@
+{
+  "name": "Lycra Centering Pro",
+  "description": "Industrial 528-spindle Lycra ring spinning machine centering inspection app with one-touch mechanical key recording, live counters, offline Room persistence, and high-res report image generation. Developed by Inaya's Home Software.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
