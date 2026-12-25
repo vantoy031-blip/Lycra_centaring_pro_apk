@@ -9,8 +9,10 @@ import com.example.data.local.InspectionRepository
 import com.example.data.local.SessionWithProblems
 import com.example.data.preferences.AppPreferences
 import com.example.data.preferences.UserSettings
+import com.example.domain.AppLanguage
 import com.example.domain.KeyDensity
 import com.example.domain.SpindleSpec
+import com.example.domain.stringsFor
 import com.example.feedback.TactileFeedbackEngine
 import com.example.report.ReportImageGenerator
 import kotlinx.coroutines.Job
@@ -21,14 +23,19 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed interface AppScreen {
     data object Home : AppScreen
     data class Inspect(val sessionId: String) : AppScreen
+    data object ConeToBag : AppScreen
+    data object ProductionHistory : AppScreen
     data object History : AppScreen
     data class Reports(val initialSessionId: String? = null) : AppScreen
+    data object ProductionReports : AppScreen
+    data class Library(val initialTab: Int = 0) : AppScreen
     data object Settings : AppScreen
     data object About : AppScreen
 }
@@ -84,10 +91,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _reportPreview = MutableStateFlow(ReportPreviewState())
     val reportPreview: StateFlow<ReportPreviewState> = _reportPreview.asStateFlow()
 
+    private val _introVisible = MutableStateFlow(false)
+    val introVisible: StateFlow<Boolean> = _introVisible.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     private var reportGenerationJob: Job? = null
+    private var introChecked = false
+
+    init {
+        viewModelScope.launch {
+            if (!introChecked) {
+                introChecked = true
+                val initial = preferences.settingsFlow.first()
+                _introVisible.value = initial.introEnabled
+            }
+        }
+    }
+
+    fun dismissIntro() {
+        _introVisible.value = false
+    }
+
+    fun replayIntro() {
+        _introVisible.value = true
+    }
 
     fun navigateTo(screen: AppScreen) {
         _currentScreen.value = screen
@@ -108,7 +137,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun startNewInspection(rawMachineNumber: String) {
         val normalized = SpindleSpec.normalizeMachineNumber(rawMachineNumber)
         if (normalized.isEmpty()) {
-            _messages.tryEmit("Please enter a machine number first.")
+            _messages.tryEmit(stringsFor(settings.value.language).msgEnterMachineFirst)
             return
         }
         viewModelScope.launch {
@@ -177,16 +206,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleSessionComplete(sessionId: String, markCompleted: Boolean) {
         viewModelScope.launch {
             repository.setSessionCompleted(sessionId, markCompleted)
-            _messages.tryEmit(
-                if (markCompleted) "Inspection marked Completed." else "Inspection reopened."
-            )
+            val s = stringsFor(settings.value.language)
+            _messages.tryEmit(if (markCompleted) s.msgMarkedCompleted else s.msgSessionReopened)
         }
     }
 
     fun updateSessionNotes(sessionId: String, notes: String) {
         viewModelScope.launch {
             repository.updateNotes(sessionId, notes)
-            _messages.tryEmit("Notes saved.")
+            _messages.tryEmit(stringsFor(settings.value.language).msgNotesSaved)
         }
     }
 
@@ -204,7 +232,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ) {
                 _currentScreen.value = AppScreen.Home
             }
-            _messages.tryEmit("Inspection report deleted.")
+            _messages.tryEmit(stringsFor(settings.value.language).msgReportDeleted)
         }
     }
 
@@ -287,6 +315,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoLandscape(enabled: Boolean) {
         viewModelScope.launch { preferences.setAutoLandscape(enabled) }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch { preferences.setLanguage(language) }
+    }
+
+    fun setIntroEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setIntroEnabled(enabled) }
     }
 
     override fun onCleared() {

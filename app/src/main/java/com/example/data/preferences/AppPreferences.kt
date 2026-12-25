@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.AppLanguage
 import com.example.domain.KeyDensity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -18,7 +19,9 @@ data class UserSettings(
     val vibrationEnabled: Boolean = true,
     val confirmBeforeClear: Boolean = false,
     val keyDensity: KeyDensity = KeyDensity.COMPACT,
-    val autoLandscape: Boolean = true
+    val autoLandscape: Boolean = true,
+    val language: AppLanguage = AppLanguage.BANGLA,
+    val introEnabled: Boolean = true
 )
 
 class AppPreferences(private val context: Context) {
@@ -28,6 +31,8 @@ class AppPreferences(private val context: Context) {
         val CONFIRM_BEFORE_CLEAR = booleanPreferencesKey("confirm_before_clear")
         val KEY_DENSITY = stringPreferencesKey("key_density")
         val AUTO_LANDSCAPE = booleanPreferencesKey("auto_landscape")
+        val LANGUAGE = stringPreferencesKey("app_language")
+        val INTRO_ENABLED = booleanPreferencesKey("intro_enabled")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -36,7 +41,9 @@ class AppPreferences(private val context: Context) {
             vibrationEnabled = prefs[Keys.VIBRATION_ENABLED] ?: true,
             confirmBeforeClear = prefs[Keys.CONFIRM_BEFORE_CLEAR] ?: false,
             keyDensity = KeyDensity.fromStored(prefs[Keys.KEY_DENSITY] ?: KeyDensity.COMPACT.name),
-            autoLandscape = prefs[Keys.AUTO_LANDSCAPE] ?: true
+            autoLandscape = prefs[Keys.AUTO_LANDSCAPE] ?: true,
+            language = AppLanguage.fromCode(prefs[Keys.LANGUAGE]),
+            introEnabled = prefs[Keys.INTRO_ENABLED] ?: true
         )
     }
 
@@ -58,5 +65,13 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setAutoLandscape(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_LANDSCAPE] = enabled }
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.dataStore.edit { it[Keys.LANGUAGE] = language.code }
+    }
+
+    suspend fun setIntroEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.INTRO_ENABLED] = enabled }
     }
 }

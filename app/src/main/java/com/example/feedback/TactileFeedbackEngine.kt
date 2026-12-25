@@ -39,8 +39,11 @@ class TactileFeedbackEngine(context: Context) {
         amplitude = 0.65
     )
 
+    private val introChimePcm: ShortArray = synthesizeIntroChime()
+
     private var markTrack: AudioTrack? = null
     private var clearTrack: AudioTrack? = null
+    private var introTrack: AudioTrack? = null
     private val audioLock = Any()
 
     private val vibrator: Vibrator? = runCatching {
@@ -59,6 +62,7 @@ class TactileFeedbackEngine(context: Context) {
                 if (!released) {
                     markTrack = buildStaticTrack(markClickPcm)
                     clearTrack = buildStaticTrack(clearClickPcm)
+                    introTrack = buildStaticTrack(introChimePcm)
                 }
             }
         }
@@ -74,6 +78,22 @@ class TactileFeedbackEngine(context: Context) {
         }
         if (soundEnabled && !released) {
             executor.execute { playPreloaded(isMarkingProblem) }
+        }
+    }
+
+    fun playIntroChime() {
+        if (!released) {
+            executor.execute {
+                synchronized(audioLock) {
+                    if (released) return@execute
+                    runCatching {
+                        val active = introTrack ?: buildStaticTrack(introChimePcm).also { introTrack = it } ?: return@execute
+                        if (active.playState == AudioTrack.PLAYSTATE_PLAYING) active.stop()
+                        active.reloadStaticData()
+                        active.play()
+                    }
+                }
+            }
         }
     }
 
@@ -182,13 +202,31 @@ class TactileFeedbackEngine(context: Context) {
         return out
     }
 
+    private fun synthesizeIntroChime(): ShortArray {
+        val durationMs = 680
+        val count = (sampleRate * durationMs) / 1000
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toDouble() / sampleRate
+            val env = exp(-t * 4.2) * (1.0 - exp(-t * 95.0))
+            // Warm industrial metallic fifth chord (A4 440Hz + E5 659Hz + faint harmonic shimmer)
+            val tone = (sin(2.0 * PI * 440.0 * t) * 0.42 +
+                sin(2.0 * PI * 659.25 * t) * 0.30 +
+                sin(2.0 * PI * 880.0 * t) * 0.14) * env * 0.36
+            out[i] = (tone.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
     fun release() {
         released = true
         synchronized(audioLock) {
             runCatching { markTrack?.release() }
             runCatching { clearTrack?.release() }
+            runCatching { introTrack?.release() }
             markTrack = null
             clearTrack = null
+            introTrack = null
         }
         executor.shutdownNow()
     }

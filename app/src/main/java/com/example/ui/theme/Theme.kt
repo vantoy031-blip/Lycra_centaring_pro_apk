@@ -1,5 +1,6 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -8,55 +9,55 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val ClassicLightColorScheme = lightColorScheme(
-    primary = ClassicBlue,
-    onPrimary = Color.White,
-    primaryContainer = ClassicBlueTint,
-    onPrimaryContainer = ClassicBlue,
-    secondary = SignalAmber,
+private val IndustrialColorScheme = lightColorScheme(
+    primary = IndNavy,
+    onPrimary = IndIvoryBright,
+    primaryContainer = IndSteelTint,
+    onPrimaryContainer = IndNavy,
+    secondary = IndSteelBlue,
     onSecondary = Color.White,
-    secondaryContainer = SignalAmberContainer,
-    onSecondaryContainer = SignalAmber,
-    tertiary = SignalEmerald,
+    secondaryContainer = IndAmberTint,
+    onSecondaryContainer = IndAmberDark,
+    tertiary = IndGreen,
     onTertiary = Color.White,
-    tertiaryContainer = SignalEmeraldContainer,
-    onTertiaryContainer = SignalEmerald,
-    error = SignalCrimson,
+    tertiaryContainer = IndGreenTint,
+    onTertiaryContainer = IndGreen,
+    error = IndRed,
     onError = Color.White,
-    errorContainer = SignalCrimsonContainer,
-    onErrorContainer = SignalCrimsonLip,
-    background = ClassicCanvas,
-    onBackground = ClassicInk,
-    surface = ClassicSurface,
-    onSurface = ClassicInk,
-    surfaceVariant = ClassicSurfaceAlt,
+    errorContainer = IndRedTint,
+    onErrorContainer = IndRedLip,
+    background = IndIvory,
+    onBackground = IndCharcoal,
+    surface = IndIvoryBright,
+    onSurface = IndCharcoal,
+    surfaceVariant = IndIvoryDark,
     onSurfaceVariant = ClassicSlate,
-    surfaceContainerLowest = ClassicSurface,
-    surfaceContainerLow = ClassicCanvas,
-    surfaceContainer = ClassicSurface,
-    surfaceContainerHigh = ClassicSurfaceAlt,
+    surfaceContainerLowest = IndIvoryBright,
+    surfaceContainerLow = IndIvory,
+    surfaceContainer = IndIvoryBright,
+    surfaceContainerHigh = IndIvoryDark,
     surfaceContainerHighest = ClassicKeybed,
     outline = ClassicHairline,
-    outlineVariant = ClassicHairlineSubtle
+    outlineVariant = IndSilverLight
 )
 
-val ClassicShapes = Shapes(
-    extraSmall = RoundedCornerShape(3.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(12.dp),
-    extraLarge = RoundedCornerShape(16.dp)
+// Sharp mechanical industrial shapes — zero pill/excessive rounding
+val IndustrialShapes = Shapes(
+    extraSmall = RoundedCornerShape(1.dp),
+    small = RoundedCornerShape(2.dp),
+    medium = CutCornerShape(4.dp),
+    large = CutCornerShape(6.dp),
+    extraLarge = CutCornerShape(8.dp)
 )
 
 @Composable
 fun LycraCenteringTheme(
     content: @Composable () -> Unit
 ) {
-    // Fresh, clean, classic light inspection suite for crisp factory daylight legibility
     MaterialTheme(
-        colorScheme = ClassicLightColorScheme,
+        colorScheme = IndustrialColorScheme,
         typography = AppTypography,
-        shapes = ClassicShapes,
+        shapes = IndustrialShapes,
         content = content
     )
 }

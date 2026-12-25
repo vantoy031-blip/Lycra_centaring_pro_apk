@@ -33,10 +33,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.IbmPlexMonoFamily
+import com.example.ui.theme.IndRed
+import com.example.ui.theme.IndRedBright
+import com.example.ui.theme.IndRedLip
 import com.example.ui.theme.KeyIvoryBorder
 import com.example.ui.theme.KeyIvoryFace
 import com.example.ui.theme.KeyIvoryHighlight
@@ -44,14 +48,11 @@ import com.example.ui.theme.KeyIvoryLip
 import com.example.ui.theme.KeyIvoryShadow
 import com.example.ui.theme.KeyIvoryText
 import com.example.ui.theme.KeyIvoryTop
-import com.example.ui.theme.SignalCrimson
-import com.example.ui.theme.SignalCrimsonBright
 import com.example.ui.theme.SignalCrimsonHighlight
-import com.example.ui.theme.SignalCrimsonLip
 
 /**
- * Classic tactile mechanical typewriter / piano key for a single spindle.
- * Crisp porcelain-ivory face on a cool drafting tray; strong crimson when marked.
+ * Compact square/rectangular vintage mechanical typewriter spindle key.
+ * Warm ivory face on brushed silver-grey tray; Industrial Red (#C63D3D) with white numbering when marked.
  */
 @Composable
 fun MechanicalSpindleKey(
@@ -75,32 +76,32 @@ fun MechanicalSpindleKey(
     )
 
     val topFaceColor by animateColorAsState(
-        targetValue = if (isProblem) SignalCrimsonBright else KeyIvoryTop,
+        targetValue = if (isProblem) IndRedBright else KeyIvoryTop,
         label = "key_top_color"
     )
     val bottomFaceColor by animateColorAsState(
-        targetValue = if (isProblem) SignalCrimson else KeyIvoryFace,
+        targetValue = if (isProblem) IndRed else KeyIvoryFace,
         label = "key_bottom_color"
     )
     val lipColor by animateColorAsState(
-        targetValue = if (isProblem) SignalCrimsonLip else KeyIvoryLip,
+        targetValue = if (isProblem) IndRedLip else KeyIvoryLip,
         label = "key_lip_color"
     )
     val textColor by animateColorAsState(
         targetValue = if (isProblem) Color.White else KeyIvoryText,
         label = "key_text_color"
     )
-    val borderColor = if (isProblem) SignalCrimsonLip else KeyIvoryBorder
+    val borderColor = if (isProblem) IndRedLip else KeyIvoryBorder
     val highlightColor = if (isProblem) SignalCrimsonHighlight.copy(alpha = 0.6f) else KeyIvoryHighlight
 
-    val outerShape = RoundedCornerShape(4.dp)
-    val faceShape = RoundedCornerShape(3.5.dp)
+    val outerShape = RoundedCornerShape(1.5.dp)
+    val faceShape = RoundedCornerShape(1.dp)
 
     Box(
         modifier = modifier
             .height(height)
             .clip(outerShape)
-            .background(KeyIvoryShadow.copy(alpha = 0.35f))
+            .background(KeyIvoryShadow.copy(alpha = 0.4f))
             .semantics {
                 selected = isProblem
                 contentDescription = if (isProblem) {
@@ -117,7 +118,7 @@ fun MechanicalSpindleKey(
                 onClick = onClick
             )
     ) {
-        // Raised 3D lower mechanical lip
+        // Solid lower mechanical 3D bevel lip
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -125,38 +126,29 @@ fun MechanicalSpindleKey(
                 .background(lipColor, outerShape)
         )
 
-        // Movable porcelain-ivory or crimson keycap face
+        // Movable beveled square-box keycap face
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = 0.8.dp,
-                    end = 0.8.dp,
+                    start = 0.7.dp,
+                    end = 0.7.dp,
                     top = 0.5.dp,
-                    bottom = (3.5.dp - pressOffset).coerceAtLeast(1.dp)
+                    bottom = (3.dp - pressOffset).coerceAtLeast(1.dp)
                 )
-                .offset {
-                    androidx.compose.ui.unit.IntOffset(0, pressOffset.roundToPx())
-                }
+                .offset { IntOffset(0, pressOffset.roundToPx()) }
                 .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(topFaceColor, bottomFaceColor)
-                    ),
+                    brush = Brush.verticalGradient(listOf(topFaceColor, bottomFaceColor)),
                     shape = faceShape
                 )
-                .border(
-                    width = 0.8.dp,
-                    color = borderColor,
-                    shape = faceShape
-                ),
+                .border(width = 0.9.dp, color = borderColor, shape = faceShape),
             contentAlignment = Alignment.Center
         ) {
-            // Subtle crisp top bevel highlight
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 3.dp, vertical = 1.dp)
+                    .padding(horizontal = 2.dp, vertical = 1.dp)
                     .height(1.dp)
                     .background(highlightColor)
             )

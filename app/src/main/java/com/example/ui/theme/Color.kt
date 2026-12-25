@@ -2,43 +2,75 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Fresh Clean Classic Light Palette (Swiss Precision / Factory Ledger)
-val ClassicCanvas = Color(0xFFF4F6F9)
-val ClassicSurface = Color(0xFFFFFFFF)
-val ClassicSurfaceAlt = Color(0xFFECEFF4)
-val ClassicKeybed = Color(0xFFE3E8EF)
-val ClassicHairline = Color(0xFFD0D7E2)
-val ClassicHairlineSubtle = Color(0xFFE2E8F0)
+// Classic Industrial Premium Palette (Exact Requested Palette)
+val IndNavy = Color(0xFF172638)
+val IndNavyDeep = Color(0xFF0E1824)
+val IndNavyLight = Color(0xFF233852)
+val IndCharcoal = Color(0xFF252B32)
+val IndCharcoalLight = Color(0xFF343C46)
+val IndSteelBlue = Color(0xFF48677F)
+val IndSteelBlueLight = Color(0xFF60829C)
+val IndSteelTint = Color(0xFFE6ECF1)
 
-// Classic Primary & Signal Accents
-val ClassicBlue = Color(0xFF1E40AF)
-val ClassicBlueBright = Color(0xFF2563EB)
-val ClassicBlueTint = Color(0xFFE8F0FE)
-val ClassicInk = Color(0xFF0F172A)
-val ClassicSlate = Color(0xFF475569)
-val ClassicMuted = Color(0xFF64748B)
+val IndIvory = Color(0xFFF2EFE6)
+val IndIvoryBright = Color(0xFFFAF8F2)
+val IndIvoryDark = Color(0xFFE5E0D3)
+val IndSilverGrey = Color(0xFFC9CED3)
+val IndSilverLight = Color(0xFFDEE2E6)
+val IndBorderDark = Color(0xFF8C96A0)
 
-// Semantic Status Signals
-val SignalEmerald = Color(0xFF15803D)
-val SignalEmeraldContainer = Color(0xFFDCFCE7)
-val SignalAmber = Color(0xFFB45309)
-val SignalAmberContainer = Color(0xFFFEF3C7)
-val SignalCrimson = Color(0xFFDC2626)
-val SignalCrimsonBright = Color(0xFFEF4444)
-val SignalCrimsonHighlight = Color(0xFFFCA5A5)
-val SignalCrimsonLip = Color(0xFF991B1B)
-val SignalCrimsonContainer = Color(0xFFFEE2E2)
+val IndRed = Color(0xFFC63D3D)
+val IndRedBright = Color(0xFFDB4B4B)
+val IndRedLip = Color(0xFF8E2626)
+val IndRedTint = Color(0xFFF9E5E5)
 
-// Vintage Mechanical Typewriter / Piano Key Palette (Porcelain Ivory on Drafting Keybed)
-val KeyIvoryTop = Color(0xFFFFFFFF)
-val KeyIvoryFace = Color(0xFFF2F0EA)
+val IndGreen = Color(0xFF34785A)
+val IndGreenLip = Color(0xFF22523D)
+val IndGreenTint = Color(0xFFE2F0E9)
+
+val IndAmber = Color(0xFFC39442)
+val IndAmberDark = Color(0xFF946D28)
+val IndAmberLip = Color(0xFF7A591E)
+val IndAmberTint = Color(0xFFF7EFE0)
+
+val IndTextMuted = Color(0xFF55606B)
+val IndDivider = Color(0xFFBDC3C9)
+
+// Backward-compatible semantic aliases mapping existing screens to the new Classic Industrial palette
+val ClassicCanvas = IndIvory
+val ClassicSurface = IndIvoryBright
+val ClassicSurfaceAlt = IndIvoryDark
+val ClassicKeybed = Color(0xFFCFD4D9)
+val ClassicHairline = Color(0xFFB5BCC4)
+val ClassicHairlineSubtle = Color(0xFFD9D5C9)
+
+val ClassicBlue = IndNavy
+val ClassicBlueBright = IndSteelBlue
+val ClassicBlueTint = IndSteelTint
+val ClassicInk = IndCharcoal
+val ClassicSlate = Color(0xFF414A54)
+val ClassicMuted = IndTextMuted
+
+val SignalEmerald = IndGreen
+val SignalEmeraldContainer = IndGreenTint
+val SignalAmber = IndAmberDark
+val SignalAmberContainer = IndAmberTint
+val SignalCrimson = IndRed
+val SignalCrimsonBright = IndRedBright
+val SignalCrimsonHighlight = Color(0xFFF09999)
+val SignalCrimsonLip = IndRedLip
+val SignalCrimsonContainer = IndRedTint
+
+// Tactile Mechanical Spindle Key Palette (Warm Ivory / Silver-Grey on Brushed Steel Tray)
+val KeyIvoryTop = Color(0xFFFAF7F0)
+val KeyIvoryFace = Color(0xFFE8E3D6)
 val KeyIvoryHighlight = Color(0xFFFFFFFF)
-val KeyIvoryBorder = Color(0xFFC7CDD6)
-val KeyIvoryLip = Color(0xFF94A3B8)
-val KeyIvoryShadow = Color(0xFF64748B)
-val KeyIvoryText = Color(0xFF0F172A)
+val KeyIvoryBorder = Color(0xFF9EA5AC)
+val KeyIvoryLip = Color(0xFF7B838C)
+val KeyIvoryShadow = Color(0xFF252B32)
+val KeyIvoryText = IndCharcoal
 
 // Classic Brushed Steel Center Machine Divider
-val RailSteelOuter = Color(0xFFCBD5E1)
-val RailSteelInner = Color(0xFF475569)
-val RailRivet = Color(0xFF94A3B8)
+val RailSteelOuter = IndCharcoal
+val RailSteelInner = IndAmber
+val RailRivet = IndSilverGrey

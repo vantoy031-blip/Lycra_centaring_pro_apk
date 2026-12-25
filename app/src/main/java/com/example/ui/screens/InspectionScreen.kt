@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -42,8 +41,6 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -51,7 +48,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,43 +57,44 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.data.local.SessionWithProblems
 import com.example.data.preferences.UserSettings
 import com.example.domain.DateTimeUtil
 import com.example.domain.InspectionStatus
 import com.example.domain.KeyDensity
+import com.example.domain.LocalAppStrings
 import com.example.domain.SpindleSpec
 import com.example.ui.LastActionUndo
 import com.example.ui.components.CenterMachineDivider
+import com.example.ui.components.IndButtonStyle
+import com.example.ui.components.IndustrialButton
 import com.example.ui.components.MechanicalSpindleKey
+import com.example.ui.components.industrialBoxShape
 import com.example.ui.theme.BarlowCondensedFamily
-import com.example.ui.theme.ClassicBlue
-import com.example.ui.theme.ClassicBlueTint
-import com.example.ui.theme.ClassicCanvas
-import com.example.ui.theme.ClassicHairline
-import com.example.ui.theme.ClassicInk
-import com.example.ui.theme.ClassicKeybed
-import com.example.ui.theme.ClassicMuted
-import com.example.ui.theme.ClassicSlate
-import com.example.ui.theme.ClassicSurface
-import com.example.ui.theme.ClassicSurfaceAlt
 import com.example.ui.theme.IbmPlexMonoFamily
-import com.example.ui.theme.SignalAmber
-import com.example.ui.theme.SignalAmberContainer
-import com.example.ui.theme.SignalCrimson
-import com.example.ui.theme.SignalCrimsonContainer
-import com.example.ui.theme.SignalEmerald
-import com.example.ui.theme.SignalEmeraldContainer
+import com.example.ui.theme.IndAmber
+import com.example.ui.theme.IndAmberDark
+import com.example.ui.theme.IndBorderDark
+import com.example.ui.theme.IndCharcoal
+import com.example.ui.theme.IndGreen
+import com.example.ui.theme.IndGreenTint
+import com.example.ui.theme.IndIvory
+import com.example.ui.theme.IndIvoryBright
+import com.example.ui.theme.IndIvoryDark
+import com.example.ui.theme.IndNavy
+import com.example.ui.theme.IndNavyDeep
+import com.example.ui.theme.IndRed
+import com.example.ui.theme.IndRedTint
+import com.example.ui.theme.IndSilverGrey
+import com.example.ui.theme.IndSteelTint
+import com.example.ui.theme.IndTextMuted
 import com.example.ui.util.ExternalActions
 import com.example.ui.util.ExternalActions.findActivity
 
@@ -115,6 +112,7 @@ fun InspectionScreen(
     onToggleSound: (Boolean) -> Unit,
     onChangeDensity: (KeyDensity) -> Unit
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     var landscapeLocked by remember(settings.autoLandscape) { mutableStateOf(settings.autoLandscape) }
@@ -136,14 +134,19 @@ fun InspectionScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ClassicCanvas)
+                .background(IndIvory)
                 .windowInsetsPadding(WindowInsets.safeDrawing),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Inspection session not found", color = ClassicInk)
+                Text(s.machineNotFound, color = IndCharcoal)
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(onClick = onBack) { Text("Back to Home") }
+                IndustrialButton(
+                    text = s.back,
+                    onClick = onBack,
+                    style = IndButtonStyle.NAVY,
+                    chamfered = true
+                )
             }
         }
         return
@@ -160,221 +163,224 @@ fun InspectionScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(ClassicKeybed)
+            .background(IndIvoryDark)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         val isPortrait = maxHeight > maxWidth
         val isCompactWidth = maxWidth < 680.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Fresh Clean Classic Top Header Bar
-            Surface(
-                color = ClassicSurface,
-                modifier = Modifier.fillMaxWidth(),
-                shadowElevation = 2.dp
+            // Classic Industrial Deep Navy Top Control Strip
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(IndNavy)
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("inspect_back_button")
                     ) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("inspect_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Exit inspection",
-                                tint = ClassicInk
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = s.back,
+                            tint = IndIvoryBright
+                        )
+                    }
 
-                        // Machine Number + Auto Timestamp (Read-only)
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 6.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "M/C #${session.machineNumber}",
-                                    style = MaterialTheme.typography.headlineMedium.copy(
-                                        fontFamily = BarlowCondensedFamily,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = ClassicBlue,
-                                        fontSize = if (isCompactWidth) 19.sp else 21.sp
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (isCompleted) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "DONE",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = SignalEmerald,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        modifier = Modifier
-                                            .background(SignalEmeraldContainer, RoundedCornerShape(3.dp))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
+                    // Machine Number + Auto Timestamp (Read-only)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "${DateTimeUtil.formatDate(session.startTimeMs)} • Start ${DateTimeUtil.formatTime(session.startTimeMs)} • Upd ${DateTimeUtil.formatTime(session.updatedAtMs)}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = ClassicSlate,
-                                    fontSize = 9.5.sp
+                                text = "M/C #${session.machineNumber}",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = BarlowCondensedFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = IndIvoryBright,
+                                    fontSize = if (isCompactWidth) 19.sp else 21.sp
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
-
-                        if (lastUndo != null && lastUndo.sessionId == session.id) {
-                            IconButton(
-                                onClick = onUndo,
-                                modifier = Modifier.testTag("inspect_undo_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Undo,
-                                    contentDescription = "Undo last spindle tap",
-                                    tint = SignalAmber
+                            if (isCompleted) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = s.completed,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = IndIvoryBright,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    modifier = Modifier
+                                        .background(IndGreen, industrialBoxShape(1.dp))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
                                 )
                             }
                         }
+                        Text(
+                            text = "${DateTimeUtil.formatDate(session.startTimeMs)} • ${DateTimeUtil.formatTime(session.startTimeMs)} • ${DateTimeUtil.formatTime(session.updatedAtMs)}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = IbmPlexMonoFamily,
+                                color = IndSilverGrey,
+                                fontSize = 9.5.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-                        Box {
-                            IconButton(
-                                onClick = { densityMenuOpen = true },
-                                modifier = Modifier.testTag("inspect_density_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.GridView,
-                                    contentDescription = "Change key size density",
-                                    tint = ClassicSlate
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = densityMenuOpen,
-                                onDismissRequest = { densityMenuOpen = false }
-                            ) {
-                                KeyDensity.entries.forEach { preset ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = if (settings.keyDensity == preset) "✓ ${preset.label} Keys" else preset.label
-                                            )
-                                        },
-                                        onClick = {
-                                            onChangeDensity(preset)
-                                            densityMenuOpen = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
+                    if (lastUndo != null && lastUndo.sessionId == session.id) {
                         IconButton(
-                            onClick = { onToggleSound(!settings.soundEnabled) },
-                            modifier = Modifier.testTag("inspect_sound_toggle")
+                            onClick = onUndo,
+                            modifier = Modifier.testTag("inspect_undo_button")
                         ) {
                             Icon(
-                                imageVector = if (settings.soundEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
-                                contentDescription = if (settings.soundEnabled) "Mute click sound" else "Enable click sound",
-                                tint = if (settings.soundEnabled) ClassicBlue else ClassicMuted
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { landscapeLocked = !landscapeLocked },
-                            modifier = Modifier.testTag("inspect_rotate_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ScreenRotation,
-                                contentDescription = "Toggle landscape lock",
-                                tint = if (landscapeLocked) ClassicBlue else ClassicMuted
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { onToggleComplete(!isCompleted) },
-                            modifier = Modifier.testTag("inspect_complete_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = if (isCompleted) "Reopen inspection" else "Mark completed",
-                                tint = if (isCompleted) SignalEmerald else ClassicSlate
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onOpenReport,
-                            modifier = Modifier.testTag("inspect_report_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Assessment,
-                                contentDescription = "Open report and generate image",
-                                tint = ClassicBlue
+                                imageVector = Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = s.undo,
+                                tint = IndAmber
                             )
                         }
                     }
 
-                    // Always-visible Live Inspection Counters strip (never clipped on compact screens)
+                    Box {
+                        IconButton(
+                            onClick = { densityMenuOpen = true },
+                            modifier = Modifier.testTag("inspect_density_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.GridView,
+                                contentDescription = s.keyDensityTitle,
+                                tint = IndSilverGrey
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = densityMenuOpen,
+                            onDismissRequest = { densityMenuOpen = false }
+                        ) {
+                            KeyDensity.entries.forEach { preset ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = if (settings.keyDensity == preset) "✓ ${preset.label}" else preset.label
+                                        )
+                                    },
+                                    onClick = {
+                                        onChangeDensity(preset)
+                                        densityMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { onToggleSound(!settings.soundEnabled) },
+                        modifier = Modifier.testTag("inspect_sound_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (settings.soundEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                            contentDescription = s.soundSettingTitle,
+                            tint = if (settings.soundEnabled) IndAmber else IndSilverGrey.copy(alpha = 0.55f)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { landscapeLocked = !landscapeLocked },
+                        modifier = Modifier.testTag("inspect_rotate_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ScreenRotation,
+                            contentDescription = s.autoLandscapeTitle,
+                            tint = if (landscapeLocked) IndAmber else IndSilverGrey.copy(alpha = 0.55f)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { onToggleComplete(!isCompleted) },
+                        modifier = Modifier.testTag("inspect_complete_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = if (isCompleted) s.reopen else s.markDoneBtn,
+                            tint = if (isCompleted) Color(0xFF56C995) else IndSilverGrey
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onOpenReport,
+                        modifier = Modifier.testTag("inspect_report_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Assessment,
+                            contentDescription = s.viewReport,
+                            tint = IndIvoryBright
+                        )
+                    }
+                }
+
+                // Always-visible Live Counters Strip (rectangular brass-trimmed mechanical readouts)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(IndNavyDeep)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LiveStatChip(s.totalSpindlesLabel, "${SpindleSpec.TOTAL_SPINDLES}", IndIvoryBright)
+                    LiveStatChip("A", "${SpindleSpec.SIDE_A_TOTAL}", IndSilverGrey)
+                    LiveStatChip("B", "${SpindleSpec.SIDE_B_TOTAL}", IndSilverGrey)
+                    LiveStatChip(
+                        s.problemLabel,
+                        "$totalProblems",
+                        if (totalProblems > 0) Color(0xFFFF8F8F) else Color(0xFF6FE2AB),
+                        alert = totalProblems > 0
+                    )
+                    LiveStatChip(s.normalLabel, "$normalCount", Color(0xFF6FE2AB))
+                    LiveStatChip("A-P", "$sideAProbCount", if (sideAProbCount > 0) Color(0xFFFF8F8F) else IndSilverGrey)
+                    LiveStatChip("B-P", "$sideBProbCount", if (sideBProbCount > 0) Color(0xFFFF8F8F) else IndSilverGrey)
+                }
+
+                if (isPortrait) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            .background(IndAmber)
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LiveStatChip("TOT", "${SpindleSpec.TOTAL_SPINDLES}", ClassicInk)
-                        LiveStatChip("A", "${SpindleSpec.SIDE_A_TOTAL}", ClassicSlate)
-                        LiveStatChip("B", "${SpindleSpec.SIDE_B_TOTAL}", ClassicSlate)
-                        LiveStatChip(
-                            "PROB",
-                            "$totalProblems",
-                            if (totalProblems > 0) SignalCrimson else SignalEmerald,
-                            highlight = totalProblems > 0
+                        Icon(
+                            imageVector = Icons.Default.ScreenRotation,
+                            contentDescription = null,
+                            tint = IndNavyDeep,
+                            modifier = Modifier.size(14.dp)
                         )
-                        LiveStatChip("NORM", "$normalCount", SignalEmerald)
-                        LiveStatChip("A-P", "$sideAProbCount", if (sideAProbCount > 0) SignalCrimson else ClassicSlate)
-                        LiveStatChip("B-P", "$sideBProbCount", if (sideBProbCount > 0) SignalCrimson else ClassicSlate)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = s.rotateHint,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = IndNavyDeep,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-
-                    if (isPortrait) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(SignalAmberContainer)
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ScreenRotation,
-                                contentDescription = null,
-                                tint = SignalAmber,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.rotate_hint),
-                                style = MaterialTheme.typography.labelSmall.copy(color = SignalAmber),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
+                } else {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(1.dp)
-                            .background(ClassicHairline)
+                            .height(2.dp)
+                            .background(IndAmber)
                     )
                 }
             }
@@ -383,7 +389,7 @@ fun InspectionScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ClassicBlueTint)
+                    .background(IndSteelTint)
                     .height(28.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -395,17 +401,17 @@ fun InspectionScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "SIDE A  (1 – 264)",
+                        text = s.sideALabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = ClassicBlue,
+                            color = IndNavy,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
+                            letterSpacing = 0.4.sp
                         )
                     )
                     Text(
-                        text = "$sideAProbCount PROB",
+                        text = "$sideAProbCount ${s.problemLabel}",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (sideAProbCount > 0) SignalCrimson else SignalEmerald,
+                            color = if (sideAProbCount > 0) IndRed else IndGreen,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -414,7 +420,7 @@ fun InspectionScreen(
                     modifier = Modifier
                         .width(12.dp)
                         .fillMaxHeight()
-                        .background(ClassicHairline)
+                        .background(IndCharcoal)
                 )
                 Row(
                     modifier = Modifier
@@ -424,17 +430,17 @@ fun InspectionScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "SIDE B  (265 – 528)",
+                        text = s.sideBLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = ClassicBlue,
+                            color = IndNavy,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
+                            letterSpacing = 0.4.sp
                         )
                     )
                     Text(
-                        text = "$sideBProbCount PROB",
+                        text = "$sideBProbCount ${s.problemLabel}",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (sideBProbCount > 0) SignalCrimson else SignalEmerald,
+                            color = if (sideBProbCount > 0) IndRed else IndGreen,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -444,10 +450,10 @@ fun InspectionScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(ClassicHairline)
+                    .background(IndBorderDark)
             )
 
-            // Main Split 528-Spindle Workspace (264 left | divider | 264 right)
+            // Main Split 528-Spindle Workspace (264 left | center steel divider | 264 right)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -499,7 +505,7 @@ fun InspectionScreen(
                     )
                 }
 
-                // Classic Floating Quick Undo Pill
+                // Rectangular Mechanical Quick Undo Banner (zero pill rounding)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = lastUndo != null && lastUndo.sessionId == session.id,
                     enter = slideInVertically { it } + fadeIn(),
@@ -510,42 +516,34 @@ fun InspectionScreen(
                 ) {
                     lastUndo?.let { undo ->
                         Surface(
-                            color = ClassicInk,
-                            shape = RoundedCornerShape(8.dp),
+                            color = IndNavyDeep,
+                            shape = industrialBoxShape(2.dp),
                             border = BorderStroke(
-                                1.dp,
-                                if (undo.wasAdded) SignalCrimson else SignalEmerald
+                                1.5.dp,
+                                if (undo.wasAdded) IndRed else IndGreen
                             ),
-                            shadowElevation = 6.dp
+                            shadowElevation = 4.dp
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+                                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (undo.wasAdded) {
-                                        "Recorded #${undo.spindleNumber} (Side ${SpindleSpec.sideFor(undo.spindleNumber)})"
-                                    } else {
-                                        "Cleared #${undo.spindleNumber}"
-                                    },
+                                    text = "#${undo.spindleNumber} (${SpindleSpec.sideFor(undo.spindleNumber)}) — ${if (undo.wasAdded) s.problemLabel else s.normalLabel}",
                                     style = MaterialTheme.typography.labelMedium.copy(
-                                        color = Color.White,
+                                        fontFamily = IbmPlexMonoFamily,
+                                        color = IndIvoryBright,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                TextButton(
+                                Spacer(modifier = Modifier.width(10.dp))
+                                IndustrialButton(
+                                    text = s.undo,
                                     onClick = onUndo,
+                                    style = IndButtonStyle.AMBER,
+                                    height = 48.dp,
                                     modifier = Modifier.testTag("undo_pill_button")
-                                ) {
-                                    Text(
-                                        text = "UNDO",
-                                        color = Color(0xFFFCD34D),
-                                        fontFamily = IbmPlexMonoFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -557,29 +555,33 @@ fun InspectionScreen(
     pendingClearSpindle?.let { num ->
         AlertDialog(
             onDismissRequest = { pendingClearSpindle = null },
-            containerColor = ClassicSurface,
-            title = { Text("Clear Spindle #$num?", color = ClassicInk) },
+            shape = industrialBoxShape(2.dp),
+            containerColor = IndIvoryBright,
+            title = { Text("${s.confirmClearTitle} (#$num)", color = IndNavy, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    text = "Remove problem status for Side ${SpindleSpec.sideFor(num)} spindle #$num? This change saves immediately.",
-                    color = ClassicSlate
+                    text = "${s.confirmClearBody} (#$num • ${SpindleSpec.sideFor(num)})",
+                    color = IndCharcoal
                 )
             },
             confirmButton = {
-                Button(
+                IndustrialButton(
+                    text = s.clear,
                     onClick = {
                         onClearSpindle(num)
                         pendingClearSpindle = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = SignalCrimson)
-                ) {
-                    Text("Remove Problem", color = Color.White)
-                }
+                    style = IndButtonStyle.RED,
+                    height = 48.dp
+                )
             },
             dismissButton = {
-                TextButton(onClick = { pendingClearSpindle = null }) {
-                    Text("Keep Red", color = ClassicSlate)
-                }
+                IndustrialButton(
+                    text = s.cancel,
+                    onClick = { pendingClearSpindle = null },
+                    style = IndButtonStyle.IVORY,
+                    height = 48.dp
+                )
             }
         )
     }
@@ -594,7 +596,7 @@ private fun SpindleSideGrid(
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(
-        modifier = modifier.background(ClassicKeybed)
+        modifier = modifier.background(IndIvoryDark)
     ) {
         val horizontalPadding = 5.dp
         val gap = 3.dp
@@ -620,7 +622,7 @@ private fun SpindleSideGrid(
                 start = horizontalPadding,
                 end = horizontalPadding,
                 top = 5.dp,
-                bottom = 60.dp
+                bottom = 68.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(gap)
@@ -646,25 +648,27 @@ private fun LiveStatChip(
     label: String,
     value: String,
     valueColor: Color,
-    highlight: Boolean = false
+    alert: Boolean = false
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (highlight) SignalCrimsonContainer else ClassicSurfaceAlt)
+            .background(
+                if (alert) IndRed.copy(alpha = 0.25f) else IndNavy,
+                industrialBoxShape(1.dp)
+            )
             .border(
                 width = 1.dp,
-                color = if (highlight) SignalCrimson.copy(alpha = 0.5f) else ClassicHairline,
-                shape = RoundedCornerShape(4.dp)
+                color = if (alert) IndRed else IndAmberDark.copy(alpha = 0.5f),
+                shape = industrialBoxShape(1.dp)
             )
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                color = ClassicSlate,
-                fontSize = 9.sp,
+                color = IndSilverGrey,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold
             )
         )

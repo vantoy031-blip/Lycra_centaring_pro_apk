@@ -2,8 +2,8 @@ package com.example.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,30 +17,31 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.SlowMotionVideo
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,21 +50,28 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.local.BackupScope
 import com.example.data.preferences.UserSettings
+import com.example.domain.AppLanguage
 import com.example.domain.DateTimeUtil
 import com.example.domain.KeyDensity
+import com.example.domain.LocalAppStrings
+import com.example.ui.components.IndButtonStyle
+import com.example.ui.components.IndustrialButton
+import com.example.ui.components.IndustrialFilterChip
+import com.example.ui.components.IndustrialPanel
+import com.example.ui.components.IndustrialTabBar
 import com.example.ui.components.SectionHeaderLabel
-import com.example.ui.theme.ClassicBlue
-import com.example.ui.theme.ClassicBlueTint
-import com.example.ui.theme.ClassicCanvas
+import com.example.ui.components.industrialBoxShape
 import com.example.ui.theme.ClassicHairline
-import com.example.ui.theme.ClassicInk
-import com.example.ui.theme.ClassicMuted
-import com.example.ui.theme.ClassicSlate
-import com.example.ui.theme.ClassicSurface
-import com.example.ui.theme.ClassicSurfaceAlt
-import com.example.ui.theme.SignalAmber
-import com.example.ui.theme.SignalEmerald
+import com.example.ui.theme.IndCharcoal
+import com.example.ui.theme.IndGreen
+import com.example.ui.theme.IndIvory
+import com.example.ui.theme.IndIvoryBright
+import com.example.ui.theme.IndNavy
+import com.example.ui.theme.IndSilverGrey
+import com.example.ui.theme.IndSteelBlue
+import com.example.ui.theme.IndTextMuted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,6 +80,11 @@ import kotlinx.coroutines.withContext
 fun SettingsScreen(
     settings: UserSettings,
     sessionCount: Int,
+    productionEntryCount: Int,
+    profileCount: Int,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onToggleIntro: (Boolean) -> Unit,
+    onReplayIntro: () -> Unit,
     onToggleSound: (Boolean) -> Unit,
     onToggleVibration: (Boolean) -> Unit,
     onToggleConfirmClear: (Boolean) -> Unit,
@@ -79,13 +92,16 @@ fun SettingsScreen(
     onChangeDensity: (KeyDensity) -> Unit,
     onTestSound: () -> Unit,
     onTestVibration: () -> Unit,
-    onBuildBackupJson: suspend () -> String,
-    onImportBackupJson: (String) -> Unit,
+    onBuildBackupJson: suspend (BackupScope) -> String,
+    onImportBackupJson: (rawJson: String, overwriteExisting: Boolean) -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var selectedBackupScope by remember { mutableStateOf(BackupScope.FULL) }
+    var pendingImportJson by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -93,17 +109,14 @@ fun SettingsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             runCatching {
-                val json = onBuildBackupJson()
+                val json = onBuildBackupJson(selectedBackupScope)
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { stream ->
                         stream.write(json.toByteArray(Charsets.UTF_8))
                     } ?: throw IllegalStateException("Cannot open destination file")
                 }
-            }.onSuccess {
-                onMessage("Backup exported successfully.")
-            }.onFailure {
-                onMessage("Export failed: ${it.localizedMessage}")
-            }
+            }.onSuccess { onMessage(s.msgBackupExported) }
+                .onFailure { onMessage("Error: ${it.localizedMessage}") }
         }
     }
 
@@ -118,226 +131,235 @@ fun SettingsScreen(
                         ?.use { it.readText() }
                         ?: throw IllegalStateException("Cannot read selected file")
                 }
-            }.onSuccess { rawJson ->
-                onImportBackupJson(rawJson)
-            }.onFailure {
-                onMessage("Could not read backup file.")
-            }
+            }.onSuccess { pendingImportJson = it }
+                .onFailure { onMessage(s.msgBackupReadError) }
         }
     }
+
+    val scopeLabels = mapOf(
+        BackupScope.FULL to s.scopeFull,
+        BackupScope.CENTERING_ONLY to s.scopeCentering,
+        BackupScope.PRODUCTION_ONLY to s.scopeProduction,
+        BackupScope.PROFILES_ONLY to s.scopeProfiles,
+        BackupScope.LIBRARIES_ONLY to s.scopeLibraries
+    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClassicCanvas),
+            .background(IndIvory),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp)
+                .widthIn(max = 740.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SectionHeaderLabel("Feedback & Controls")
+            Text(
+                text = s.settingsTitle,
+                style = MaterialTheme.typography.headlineMedium.copy(color = IndNavy, fontWeight = FontWeight.Bold)
+            )
 
-            Surface(
-                color = ClassicSurface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, ClassicHairline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            // Language & Opening Animation
+            SectionHeaderLabel(s.langSectionHeader)
+            IndustrialPanel(accentColor = IndNavy) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Language, null, tint = IndNavy, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(s.langSettingTitle, style = MaterialTheme.typography.titleMedium.copy(color = IndCharcoal))
+                            Text(s.langSettingSub, style = MaterialTheme.typography.bodySmall.copy(color = IndTextMuted))
+                        }
+                    }
+                    IndustrialTabBar(
+                        labels = listOf(AppLanguage.BANGLA.nativeLabel, AppLanguage.ENGLISH.nativeLabel),
+                        selectedIndex = if (settings.language == AppLanguage.BANGLA) 0 else 1,
+                        onSelect = { idx -> onSelectLanguage(if (idx == 0) AppLanguage.BANGLA else AppLanguage.ENGLISH) },
+                        modifier = Modifier.testTag("language_selector_bar")
+                    )
+
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ClassicHairline))
+
+                    SettingsToggleRow(
+                        icon = Icons.Default.SlowMotionVideo,
+                        title = s.introSettingTitle,
+                        subtitle = s.introSettingSub,
+                        checked = settings.introEnabled,
+                        onCheckedChange = onToggleIntro,
+                        testTag = "setting_intro_switch"
+                    )
+                    IndustrialButton(
+                        text = s.replayIntroBtn,
+                        onClick = onReplayIntro,
+                        style = IndButtonStyle.STEEL,
+                        icon = Icons.Default.PlayArrow,
+                        chamfered = true,
+                        height = 48.dp,
+                        modifier = Modifier.fillMaxWidth().testTag("replay_intro_button")
+                    )
+                }
+            }
+
+            // Feedback Controls
+            SectionHeaderLabel(s.feedbackHeader)
+            IndustrialPanel(accentColor = IndSteelBlue) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SettingsToggleRow(
                         icon = Icons.Default.VolumeUp,
-                        title = "Mechanical Typewriter Sound",
-                        subtitle = "Play crisp synthesized click on every spindle tap",
+                        title = s.soundSettingTitle,
+                        subtitle = s.soundSettingSub,
                         checked = settings.soundEnabled,
                         onCheckedChange = onToggleSound,
                         testTag = "setting_sound_switch"
                     )
-                    OutlinedButton(
+                    IndustrialButton(
+                        text = s.testSoundBtn,
                         onClick = onTestSound,
-                        border = BorderStroke(1.dp, ClassicBlue.copy(alpha = 0.5f)),
+                        style = IndButtonStyle.IVORY,
+                        height = 48.dp,
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Test Typewriter Click Sound", color = ClassicBlue)
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(ClassicHairline)
                     )
+
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ClassicHairline))
 
                     SettingsToggleRow(
                         icon = Icons.Default.Vibration,
-                        title = "Haptic Vibration Feedback",
-                        subtitle = "Short tactile pulse on every spindle tap (if supported)",
+                        title = s.vibrationSettingTitle,
+                        subtitle = s.vibrationSettingSub,
                         checked = settings.vibrationEnabled,
                         onCheckedChange = onToggleVibration,
                         testTag = "setting_vibration_switch"
                     )
-                    OutlinedButton(
+                    IndustrialButton(
+                        text = s.testVibrationBtn,
                         onClick = onTestVibration,
-                        border = BorderStroke(1.dp, ClassicBlue.copy(alpha = 0.5f)),
+                        style = IndButtonStyle.IVORY,
+                        height = 48.dp,
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Test Vibration Pulse", color = ClassicBlue)
-                    }
+                    )
                 }
             }
 
-            SectionHeaderLabel("Inspection Workspace")
-
-            Surface(
-                color = ClassicSurface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, ClassicHairline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            // Workspace Settings
+            SectionHeaderLabel(s.workspaceHeader)
+            IndustrialPanel(accentColor = IndCharcoal) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SettingsToggleRow(
                         icon = Icons.Default.ScreenRotation,
-                        title = "Auto Landscape Orientation",
-                        subtitle = "Automatically switch to landscape when inspecting",
+                        title = s.autoLandscapeTitle,
+                        subtitle = s.autoLandscapeSub,
                         checked = settings.autoLandscape,
                         onCheckedChange = onToggleAutoLandscape,
                         testTag = "setting_landscape_switch"
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(ClassicHairline)
-                    )
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ClassicHairline))
                     SettingsToggleRow(
                         icon = Icons.Default.Warning,
-                        title = "Confirm Before Clearing Red Key",
-                        subtitle = "Off = instant toggle with quick UNDO pill",
+                        title = s.confirmClearSettingTitle,
+                        subtitle = s.confirmClearSettingSub,
                         checked = settings.confirmBeforeClear,
                         onCheckedChange = onToggleConfirmClear,
                         testTag = "setting_confirm_clear_switch"
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(ClassicHairline)
-                    )
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ClassicHairline))
                     Column {
-                        Text(
-                            text = "Spindle Key Size Density",
-                            style = MaterialTheme.typography.titleMedium.copy(color = ClassicInk)
+                        Text(s.keyDensityTitle, style = MaterialTheme.typography.titleMedium.copy(color = IndCharcoal))
+                        Text(s.keyDensitySub, style = MaterialTheme.typography.bodySmall.copy(color = IndTextMuted))
+                        Spacer(Modifier.height(8.dp))
+                        IndustrialTabBar(
+                            labels = KeyDensity.entries.map { it.label },
+                            selectedIndex = KeyDensity.entries.indexOf(settings.keyDensity).coerceAtLeast(0),
+                            onSelect = { idx -> onChangeDensity(KeyDensity.entries[idx]) }
                         )
-                        Text(
-                            text = "Compact shows the most spindles at once on phone screens",
-                            style = MaterialTheme.typography.bodySmall.copy(color = ClassicSlate)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            KeyDensity.entries.forEachIndexed { idx, preset ->
-                                SegmentedButton(
-                                    selected = settings.keyDensity == preset,
-                                    onClick = { onChangeDensity(preset) },
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = idx,
-                                        count = KeyDensity.entries.size
-                                    ),
-                                    colors = SegmentedButtonDefaults.colors(
-                                        activeContainerColor = ClassicBlueTint,
-                                        activeContentColor = ClassicBlue,
-                                        inactiveContainerColor = ClassicSurface,
-                                        inactiveContentColor = ClassicSlate
-                                    )
-                                ) {
-                                    Text(preset.label, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
                     }
                 }
             }
 
-            SectionHeaderLabel("Data Backup & Restore")
-
-            Surface(
-                color = ClassicSurface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, ClassicHairline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            // Scoped Backup & Restore
+            SectionHeaderLabel(s.backupHeader)
+            IndustrialPanel(accentColor = IndGreen) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.CloudOff,
-                            contentDescription = null,
-                            tint = SignalEmerald,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(Icons.Default.CloudOff, contentDescription = null, tint = IndGreen, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
                         Column {
+                            Text(s.offlineDbTitle, style = MaterialTheme.typography.titleMedium.copy(color = IndGreen))
                             Text(
-                                text = "Persistent Local Database Active",
-                                style = MaterialTheme.typography.titleMedium.copy(color = SignalEmerald)
-                            )
-                            Text(
-                                text = "$sessionCount session(s) stored safely offline (sync-ready schema v1)",
-                                style = MaterialTheme.typography.bodySmall.copy(color = ClassicSlate)
+                                "${s.statSessions}: $sessionCount  •  ${s.statEntries}: $productionEntryCount  •  ${s.tabProfiles}: $profileCount",
+                                style = MaterialTheme.typography.bodySmall.copy(color = IndTextMuted)
                             )
                         }
                     }
 
+                    Text(s.exportScopeLabel, style = MaterialTheme.typography.labelMedium.copy(color = IndCharcoal, fontWeight = FontWeight.Bold))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Button(
-                            onClick = {
-                                val name = "lycra_centering_backup_${DateTimeUtil.formatFileStamp(System.currentTimeMillis())}.json"
-                                exportLauncher.launch(name)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("export_backup_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ClassicBlue,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(Icons.Default.Download, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("EXPORT JSON", fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("import_backup_button"),
-                            border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.6f)),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(Icons.Default.Upload, null, tint = SignalAmber, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("IMPORT JSON", color = SignalAmber, fontWeight = FontWeight.Bold)
+                        BackupScope.entries.forEach { scopeOption ->
+                            IndustrialFilterChip(
+                                label = scopeLabels[scopeOption] ?: scopeOption.label,
+                                selected = selectedBackupScope == scopeOption,
+                                onClick = { selectedBackupScope = scopeOption }
+                            )
                         }
                     }
-                    Text(
-                        text = "Export saves a portable JSON snapshot of every machine and spindle record. Import merges safely without deleting existing newer sessions.",
-                        style = MaterialTheme.typography.labelSmall.copy(color = ClassicMuted)
-                    )
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IndustrialButton(
+                            text = s.exportJsonBtn,
+                            onClick = {
+                                val tag = selectedBackupScope.name.lowercase()
+                                exportLauncher.launch("lycra_v2_${tag}_${DateTimeUtil.formatFileStamp(System.currentTimeMillis())}.json")
+                            },
+                            style = IndButtonStyle.NAVY,
+                            icon = Icons.Default.Download,
+                            modifier = Modifier.weight(1f).testTag("export_backup_button")
+                        )
+                        IndustrialButton(
+                            text = s.restoreJsonBtn,
+                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            style = IndButtonStyle.AMBER,
+                            icon = Icons.Default.Upload,
+                            modifier = Modifier.weight(1f).testTag("import_backup_button")
+                        )
+                    }
+                    Text(s.backupHint, style = MaterialTheme.typography.labelSmall.copy(color = IndTextMuted))
                 }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
         }
+    }
+
+    pendingImportJson?.let { rawJson ->
+        AlertDialog(
+            onDismissRequest = { pendingImportJson = null },
+            shape = industrialBoxShape(2.dp),
+            containerColor = IndIvoryBright,
+            title = { Text(s.restoreDialogTitle, color = IndNavy, fontWeight = FontWeight.Bold) },
+            text = { Text(s.restoreDialogBody, color = IndCharcoal) },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IndustrialButton(
+                        text = s.restoreOverwriteBtn,
+                        onClick = { onImportBackupJson(rawJson, true); pendingImportJson = null },
+                        style = IndButtonStyle.AMBER,
+                        height = 48.dp
+                    )
+                    IndustrialButton(
+                        text = s.restoreMergeBtn,
+                        onClick = { onImportBackupJson(rawJson, false); pendingImportJson = null },
+                        style = IndButtonStyle.NAVY,
+                        height = 48.dp
+                    )
+                }
+            },
+            dismissButton = { TextButton(onClick = { pendingImportJson = null }) { Text(s.cancel, color = IndTextMuted) } }
+        )
     }
 }
 
@@ -350,37 +372,23 @@ private fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     testTag: String
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = ClassicBlue,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(imageVector = icon, contentDescription = null, tint = IndNavy, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(color = ClassicInk)
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(color = ClassicSlate)
-            )
+            Text(text = title, style = MaterialTheme.typography.titleMedium.copy(color = IndCharcoal))
+            Text(text = subtitle, style = MaterialTheme.typography.bodySmall.copy(color = IndTextMuted))
         }
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(Modifier.width(8.dp))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(testTag),
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = ClassicBlue,
-                uncheckedThumbColor = ClassicSlate,
-                uncheckedTrackColor = ClassicSurfaceAlt
+                checkedTrackColor = IndNavy,
+                uncheckedThumbColor = IndCharcoal,
+                uncheckedTrackColor = IndSilverGrey
             )
         )
     }

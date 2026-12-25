@@ -2,12 +2,14 @@
 <resources>
     <string name="app_name">Lycra Centering Pro</string>
     <string name="app_title_upper">LYCRA CENTERING PRO</string>
-    <string name="app_subtitle">528-Spindle Ring Machine Inspection</string>
+    <string name="app_subtitle">528-Spindle Centering &amp; Cone Production v02</string>
     <string name="developer_button_text">Developed by Inaya\'s Home Software</string>
     <string name="developer_name">Inaya\'s Home Software</string>
     <string name="developer_facebook_url">https://www.facebook.com/share/1A6qd1doJg/</string>
     <string name="nav_home">Home</string>
     <string name="nav_inspect">Inspect</string>
+    <string name="nav_cone_to_bag">Cone→Bag</string>
+    <string name="nav_library">Library</string>
     <string name="nav_history">History</string>
     <string name="nav_reports">Reports</string>
     <string name="nav_settings">Settings</string>

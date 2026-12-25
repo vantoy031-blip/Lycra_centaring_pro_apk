@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,18 +37,14 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -58,42 +53,45 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.R
 import com.example.data.local.SessionWithProblems
 import com.example.domain.DateTimeUtil
 import com.example.domain.InspectionStatus
+import com.example.domain.LocalAppStrings
 import com.example.domain.SpindleSpec
 import com.example.ui.ReportPreviewState
 import com.example.ui.components.DeveloperCreditButton
+import com.example.ui.components.IndButtonStyle
+import com.example.ui.components.IndustrialButton
+import com.example.ui.components.IndustrialPanel
 import com.example.ui.components.MiniSpindleMapCanvas
 import com.example.ui.components.SectionHeaderLabel
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.industrialBoxShape
 import com.example.ui.theme.BarlowCondensedFamily
-import com.example.ui.theme.ClassicBlue
-import com.example.ui.theme.ClassicCanvas
-import com.example.ui.theme.ClassicHairline
-import com.example.ui.theme.ClassicInk
-import com.example.ui.theme.ClassicKeybed
-import com.example.ui.theme.ClassicMuted
-import com.example.ui.theme.ClassicSlate
-import com.example.ui.theme.ClassicSurface
 import com.example.ui.theme.IbmPlexMonoFamily
-import com.example.ui.theme.SignalCrimson
-import com.example.ui.theme.SignalCrimsonLip
-import com.example.ui.theme.SignalEmerald
+import com.example.ui.theme.IndAmber
+import com.example.ui.theme.IndBorderDark
+import com.example.ui.theme.IndCharcoal
+import com.example.ui.theme.IndGreen
+import com.example.ui.theme.IndIvory
+import com.example.ui.theme.IndIvoryBright
+import com.example.ui.theme.IndNavy
+import com.example.ui.theme.IndNavyDeep
+import com.example.ui.theme.IndRed
+import com.example.ui.theme.IndRedLip
+import com.example.ui.theme.IndSilverGrey
+import com.example.ui.theme.IndTextMuted
 
 @Composable
 fun ReportsScreen(
@@ -108,6 +106,7 @@ fun ReportsScreen(
     onDeleteSession: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     var selectedSessionId by remember(initialSessionId) { mutableStateOf(initialSessionId) }
     val selectedSession = remember(sessions, selectedSessionId) {
         selectedSessionId?.let { id -> sessions.firstOrNull { it.session.id == id } }
@@ -140,7 +139,7 @@ fun ReportsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClassicCanvas),
+            .background(IndIvory),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -149,35 +148,36 @@ fun ReportsScreen(
                 .widthIn(max = 760.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            SectionHeaderLabel("Inspection Reports")
+            SectionHeaderLabel(s.centeringReportsTitle)
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Tap any report to inspect spindle map or generate a printable image",
-                style = MaterialTheme.typography.bodySmall.copy(color = ClassicSlate)
+                text = s.emptyReportsBody,
+                style = MaterialTheme.typography.bodySmall.copy(color = IndCharcoal)
             )
             Spacer(modifier = Modifier.height(10.dp))
 
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = { Text("Filter reports by machine number...", color = ClassicMuted) },
-                leadingIcon = { Icon(Icons.Default.Search, null, tint = ClassicBlue) },
+                placeholder = { Text(s.searchMachineHint, color = IndTextMuted) },
+                leadingIcon = { Icon(Icons.Default.Search, null, tint = IndNavy) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Default.Clear, "Clear search", tint = ClassicMuted)
+                            Icon(Icons.Default.Clear, s.clear, tint = IndTextMuted)
                         }
                     }
                 },
                 singleLine = true,
+                shape = industrialBoxShape(2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("reports_search_input"),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ClassicBlue,
-                    unfocusedBorderColor = ClassicHairline,
-                    focusedContainerColor = ClassicSurface,
-                    unfocusedContainerColor = ClassicSurface
+                    focusedBorderColor = IndNavy,
+                    unfocusedBorderColor = IndBorderDark,
+                    focusedContainerColor = IndIvoryBright,
+                    unfocusedContainerColor = IndIvoryBright
                 )
             )
 
@@ -194,18 +194,21 @@ fun ReportsScreen(
                         Icon(
                             imageVector = Icons.Default.Assessment,
                             contentDescription = null,
-                            tint = ClassicMuted,
-                            modifier = Modifier.size(48.dp)
+                            tint = IndTextMuted,
+                            modifier = Modifier.size(44.dp)
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = stringResource(R.string.empty_reports_title),
-                            style = MaterialTheme.typography.titleMedium.copy(color = ClassicInk)
+                            text = s.emptyReportsTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                color = IndNavy,
+                                fontWeight = FontWeight.Bold
+                            )
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = stringResource(R.string.empty_reports_body),
-                            style = MaterialTheme.typography.bodySmall.copy(color = ClassicSlate)
+                            text = s.emptyReportsBody,
+                            style = MaterialTheme.typography.bodySmall.copy(color = IndCharcoal)
                         )
                     }
                 }
@@ -218,53 +221,66 @@ fun ReportsScreen(
                     items(filtered, key = { it.session.id }) { item ->
                         Surface(
                             onClick = { selectedSessionId = item.session.id },
-                            color = ClassicSurface,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, ClassicHairline),
-                            shadowElevation = 0.5.dp,
+                            color = IndIvoryBright,
+                            shape = industrialBoxShape(2.dp),
+                            border = BorderStroke(1.dp, IndBorderDark.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("report_card_${item.session.id}")
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "M/C #${item.session.machineNumber}",
-                                        style = MaterialTheme.typography.headlineMedium.copy(
-                                            fontFamily = BarlowCondensedFamily,
-                                            color = ClassicBlue,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    )
-                                    StatusBadge(InspectionStatus.fromStored(item.session.status))
-                                }
-                                Text(
-                                    text = "${DateTimeUtil.formatDate(item.session.startTimeMs)}  •  Start ${DateTimeUtil.formatTime(item.session.startTimeMs)}",
-                                    style = MaterialTheme.typography.labelSmall.copy(color = ClassicSlate)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .background(if (item.problemCount > 0) IndRed else IndGreen)
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                MiniSpindleMapCanvas(problemSet = item.problemSet)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "M/C #${item.session.machineNumber}",
+                                            style = MaterialTheme.typography.headlineMedium.copy(
+                                                fontFamily = BarlowCondensedFamily,
+                                                color = IndNavy,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        )
+                                        StatusBadge(InspectionStatus.fromStored(item.session.status))
+                                    }
                                     Text(
-                                        text = "Problems: ${item.problemCount} (A:${item.sideAProblems.size}, B:${item.sideBProblems.size})",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            color = if (item.problemCount > 0) SignalCrimson else SignalEmerald,
-                                            fontWeight = FontWeight.Bold
+                                        text = "${DateTimeUtil.formatDate(item.session.startTimeMs)}  •  ${DateTimeUtil.formatTime(item.session.startTimeMs)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = IbmPlexMonoFamily,
+                                            color = IndCharcoal
                                         )
                                     )
-                                    TextButton(onClick = { onGenerateReportImage(item) }) {
-                                        Icon(Icons.Default.Image, null, tint = ClassicBlue, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Image", color = ClassicBlue, fontSize = 12.sp)
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    MiniSpindleMapCanvas(problemSet = item.problemSet)
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${s.problemLabel}: ${item.problemCount} (A:${item.sideAProblems.size}, B:${item.sideBProblems.size})",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = IbmPlexMonoFamily,
+                                                color = if (item.problemCount > 0) IndRed else IndGreen,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        )
+                                        IndustrialButton(
+                                            text = "PNG",
+                                            onClick = { onGenerateReportImage(item) },
+                                            style = IndButtonStyle.STEEL,
+                                            icon = Icons.Default.Image,
+                                            height = 48.dp
+                                        )
                                     }
                                 }
                             }
@@ -288,6 +304,7 @@ private fun ReportDetailView(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     val session = data.session
     val status = InspectionStatus.fromStored(session.status)
     val isCompleted = status == InspectionStatus.COMPLETED
@@ -297,7 +314,7 @@ private fun ReportDetailView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ClassicCanvas),
+            .background(IndIvory),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -313,68 +330,53 @@ private fun ReportDetailView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to reports", tint = ClassicInk)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, s.back, tint = IndNavy)
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "REPORT • M/C #${session.machineNumber}",
+                        text = "M/C #${session.machineNumber}",
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontFamily = BarlowCondensedFamily,
-                            color = ClassicBlue,
-                            fontWeight = FontWeight.Bold
+                            color = IndNavy,
+                            fontWeight = FontWeight.ExtraBold
                         )
                     )
                     Text(
                         text = DateTimeUtil.formatDate(session.startTimeMs),
-                        style = MaterialTheme.typography.labelSmall.copy(color = ClassicSlate)
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = IbmPlexMonoFamily,
+                            color = IndCharcoal
+                        )
                     )
                 }
                 StatusBadge(status)
             }
 
-            Button(
+            IndustrialButton(
+                text = s.generateImageBtn,
                 onClick = onGenerateImage,
+                style = IndButtonStyle.NAVY,
+                icon = Icons.Default.Image,
+                chamfered = true,
+                height = 52.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("generate_report_image_button"),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ClassicBlue,
-                    contentColor = Color.White
-                )
-            ) {
-                Icon(Icons.Default.Image, null, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "GENERATE REPORT IMAGE",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontFamily = BarlowCondensedFamily,
-                        fontSize = 18.sp,
-                        letterSpacing = 1.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-            }
+                    .testTag("generate_report_image_button")
+            )
 
-            Surface(
-                color = ClassicSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, ClassicHairline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            IndustrialPanel(accentColor = IndNavy) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    SectionHeaderLabel("Session Timestamps (Auto-Recorded)")
+                    SectionHeaderLabel(s.timestampsHeader)
                     Spacer(modifier = Modifier.height(2.dp))
-                    TimestampRow("Inspection Date", DateTimeUtil.formatDate(session.startTimeMs))
-                    TimestampRow("Start Time", DateTimeUtil.formatTimeSeconds(session.startTimeMs))
-                    TimestampRow("Last Updated", DateTimeUtil.formatTimeSeconds(session.updatedAtMs))
+                    TimestampRow(s.inspectionDate, DateTimeUtil.formatDate(session.startTimeMs))
+                    TimestampRow(s.startTime, DateTimeUtil.formatTimeSeconds(session.startTimeMs))
+                    TimestampRow(s.lastUpdated, DateTimeUtil.formatTimeSeconds(session.updatedAtMs))
                     TimestampRow(
-                        "Completion Time",
-                        session.completedAtMs?.let { DateTimeUtil.formatTimeSeconds(it) } ?: "Not completed yet"
+                        s.completionTime,
+                        session.completedAtMs?.let { DateTimeUtil.formatTimeSeconds(it) } ?: s.notCompletedYet
                     )
                 }
             }
@@ -383,38 +385,33 @@ private fun ReportDetailView(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ReportStatBox("TOTAL", "${SpindleSpec.TOTAL_SPINDLES}", ClassicInk, Modifier.weight(1f))
+                ReportStatBox(s.totalSpindlesLabel, "${SpindleSpec.TOTAL_SPINDLES}", IndNavy, Modifier.weight(1f))
                 ReportStatBox(
-                    "PROBLEMS",
+                    s.problemLabel,
                     "${data.problemCount}",
-                    if (data.problemCount > 0) SignalCrimson else SignalEmerald,
+                    if (data.problemCount > 0) IndRed else IndGreen,
                     Modifier.weight(1f)
                 )
-                ReportStatBox("NORMAL", "${data.normalCount}", SignalEmerald, Modifier.weight(1f))
+                ReportStatBox(s.normalLabel, "${data.normalCount}", IndGreen, Modifier.weight(1f))
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ReportStatBox("SIDE A TOT", "${SpindleSpec.SIDE_A_TOTAL}", ClassicSlate, Modifier.weight(1f))
-                ReportStatBox("SIDE A PROB", "${data.sideAProblems.size}", SignalCrimson, Modifier.weight(1f))
-                ReportStatBox("SIDE B TOT", "${SpindleSpec.SIDE_B_TOTAL}", ClassicSlate, Modifier.weight(1f))
-                ReportStatBox("SIDE B PROB", "${data.sideBProblems.size}", SignalCrimson, Modifier.weight(1f))
+                ReportStatBox("A TOT", "${SpindleSpec.SIDE_A_TOTAL}", IndCharcoal, Modifier.weight(1f))
+                ReportStatBox("A PROB", "${data.sideAProblems.size}", IndRed, Modifier.weight(1f))
+                ReportStatBox("B TOT", "${SpindleSpec.SIDE_B_TOTAL}", IndCharcoal, Modifier.weight(1f))
+                ReportStatBox("B PROB", "${data.sideBProblems.size}", IndRed, Modifier.weight(1f))
             }
 
-            Surface(
-                color = ClassicSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, ClassicHairline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            IndustrialPanel(accentColor = IndAmber) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        SectionHeaderLabel("Side A (1–264)")
-                        SectionHeaderLabel("Side B (265–528)")
+                        SectionHeaderLabel(s.sideALabel)
+                        SectionHeaderLabel(s.sideBLabel)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     MiniSpindleMapCanvas(
@@ -424,19 +421,14 @@ private fun ReportDetailView(
                 }
             }
 
-            Surface(
-                color = ClassicSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, ClassicHairline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            IndustrialPanel(accentColor = IndRed) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    SectionHeaderLabel("Side A Problem Spindles (${data.sideAProblems.size})")
+                    SectionHeaderLabel("${s.sideAProbHeader} (${data.sideAProblems.size})")
                     if (data.sideAProblems.isEmpty()) {
-                        Text("None — All Side A spindles centered normally.", color = SignalEmerald, fontSize = 12.5.sp)
+                        Text(s.allSpindlesNormal, color = IndGreen, fontSize = 12.5.sp)
                     } else {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -447,9 +439,9 @@ private fun ReportDetailView(
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
-                    SectionHeaderLabel("Side B Problem Spindles (${data.sideBProblems.size})")
+                    SectionHeaderLabel("${s.sideBProbHeader} (${data.sideBProblems.size})")
                     if (data.sideBProblems.isEmpty()) {
-                        Text("None — All Side B spindles centered normally.", color = SignalEmerald, fontSize = 12.5.sp)
+                        Text(s.allSpindlesNormal, color = IndGreen, fontSize = 12.5.sp)
                     } else {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -461,37 +453,34 @@ private fun ReportDetailView(
                 }
             }
 
-            Surface(
-                color = ClassicSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, ClassicHairline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            IndustrialPanel(accentColor = IndNavy) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SectionHeaderLabel("Inspection Notes")
+                    SectionHeaderLabel(s.inspectionNotesHeader)
                     OutlinedTextField(
                         value = notesDraft,
                         onValueChange = { notesDraft = it },
-                        placeholder = { Text("Optional maintenance remarks...", color = ClassicMuted) },
+                        placeholder = { Text(s.inspectionNotesHint, color = IndTextMuted) },
+                        shape = industrialBoxShape(2.dp),
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ClassicBlue,
-                            unfocusedBorderColor = ClassicHairline,
-                            focusedContainerColor = ClassicCanvas,
-                            unfocusedContainerColor = ClassicCanvas
+                            focusedBorderColor = IndNavy,
+                            unfocusedBorderColor = IndBorderDark,
+                            focusedContainerColor = IndIvory,
+                            unfocusedContainerColor = IndIvory
                         )
                     )
                     if (notesDraft != session.notes) {
-                        Button(
+                        IndustrialButton(
+                            text = s.saveNotesBtn,
                             onClick = { onUpdateNotes(notesDraft) },
+                            style = IndButtonStyle.GREEN,
+                            height = 48.dp,
                             modifier = Modifier.align(Alignment.End)
-                        ) {
-                            Text("Save Notes")
-                        }
+                        )
                     }
                 }
             }
@@ -500,37 +489,34 @@ private fun ReportDetailView(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                IndustrialButton(
+                    text = s.editSpindlesBtn,
                     onClick = onReopen,
-                    modifier = Modifier.weight(1f),
-                    border = BorderStroke(1.dp, ClassicBlue.copy(alpha = 0.55f))
-                ) {
-                    Icon(Icons.Default.Edit, null, tint = ClassicBlue, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Edit Spindles", color = ClassicBlue, fontSize = 12.sp)
-                }
-                OutlinedButton(
+                    style = IndButtonStyle.STEEL,
+                    icon = Icons.Default.Edit,
+                    chamfered = true,
+                    height = 48.dp,
+                    modifier = Modifier.weight(1f)
+                )
+                IndustrialButton(
+                    text = if (isCompleted) s.reopen else s.markDoneBtn,
                     onClick = { onToggleComplete(!isCompleted) },
-                    modifier = Modifier.weight(1f),
-                    border = BorderStroke(1.dp, if (isCompleted) ClassicSlate else SignalEmerald)
-                ) {
-                    Text(
-                        text = if (isCompleted) "Reopen" else "Mark Done",
-                        color = if (isCompleted) ClassicSlate else SignalEmerald,
-                        fontSize = 12.sp
-                    )
-                }
+                    style = if (isCompleted) IndButtonStyle.IVORY else IndButtonStyle.GREEN,
+                    chamfered = true,
+                    height = 48.dp,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
-            OutlinedButton(
+            IndustrialButton(
+                text = s.deleteReportBtn,
                 onClick = { confirmDelete = true },
-                modifier = Modifier.fillMaxWidth(),
-                border = BorderStroke(1.dp, SignalCrimson.copy(alpha = 0.55f))
-            ) {
-                Icon(Icons.Default.Delete, null, tint = SignalCrimson, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Delete Inspection Report", color = SignalCrimson)
-            }
+                style = IndButtonStyle.RED,
+                icon = Icons.Default.Delete,
+                chamfered = true,
+                height = 48.dp,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             DeveloperCreditButton(compact = true)
             Spacer(modifier = Modifier.height(16.dp))
@@ -540,29 +526,33 @@ private fun ReportDetailView(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = ClassicSurface,
-            title = { Text("Delete Report?", color = ClassicInk) },
+            shape = industrialBoxShape(2.dp),
+            containerColor = IndIvoryBright,
+            title = { Text(s.deleteReportTitle, color = IndNavy, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Delete report for M/C #${session.machineNumber}? This cannot be undone.",
-                    color = ClassicSlate
+                    "${s.deleteReportBody}\nM/C #${session.machineNumber}",
+                    color = IndCharcoal
                 )
             },
             confirmButton = {
-                Button(
+                IndustrialButton(
+                    text = s.delete,
                     onClick = {
                         confirmDelete = false
                         onDelete()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = SignalCrimson)
-                ) {
-                    Text("Delete", color = Color.White)
-                }
+                    style = IndButtonStyle.RED,
+                    height = 48.dp
+                )
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text("Cancel", color = ClassicSlate)
-                }
+                IndustrialButton(
+                    text = s.cancel,
+                    onClick = { confirmDelete = false },
+                    style = IndButtonStyle.IVORY,
+                    height = 48.dp
+                )
             }
         )
     }
@@ -574,12 +564,13 @@ private fun TimestampRow(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall.copy(color = ClassicSlate))
+        Text(label, style = MaterialTheme.typography.bodySmall.copy(color = IndCharcoal))
         Text(
             value,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontFamily = IbmPlexMonoFamily,
-                color = ClassicInk
+                color = IndNavy,
+                fontWeight = FontWeight.SemiBold
             )
         )
     }
@@ -593,9 +584,9 @@ private fun ReportStatBox(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = ClassicSurface,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, ClassicHairline),
+        color = IndIvoryBright,
+        shape = industrialBoxShape(2.dp),
+        border = BorderStroke(1.dp, IndBorderDark.copy(alpha = 0.7f)),
         modifier = modifier
     ) {
         Column(
@@ -614,8 +605,9 @@ private fun ReportStatBox(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = ClassicMuted,
-                    fontSize = 9.sp
+                    color = IndTextMuted,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             )
         }
@@ -626,9 +618,8 @@ private fun ReportStatBox(
 private fun SpindleProblemChip(number: Int) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(SignalCrimson)
-            .border(1.dp, SignalCrimsonLip, RoundedCornerShape(4.dp))
+            .background(IndRed, industrialBoxShape(1.5.dp))
+            .border(1.dp, IndRedLip, industrialBoxShape(1.5.dp))
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
         Text(
@@ -651,6 +642,7 @@ fun ReportImagePreviewDialog(
 ) {
     if (!state.isGenerating && state.bitmap == null) return
 
+    val s = LocalAppStrings.current
     var scale by remember(state.bitmap) { mutableFloatStateOf(1f) }
     var offsetX by remember(state.bitmap) { mutableFloatStateOf(0f) }
     var offsetY by remember(state.bitmap) { mutableFloatStateOf(0f) }
@@ -660,43 +652,55 @@ fun ReportImagePreviewDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            color = ClassicKeybed,
-            modifier = Modifier.fillMaxSize()
+            color = IndIvoryBright,
+            shape = industrialBoxShape(2.dp),
+            border = BorderStroke(1.5.dp, IndNavy),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(ClassicSurface)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .background(IndNavy)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, "Close preview", tint = ClassicInk)
+                        Icon(Icons.Default.Close, s.close, tint = IndIvoryBright)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "REPORT IMAGE PREVIEW",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontFamily = BarlowCondensedFamily,
-                                color = ClassicBlue,
-                                fontSize = 18.sp
+                            text = s.centeringReportsTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                color = IndIvoryBright,
+                                fontWeight = FontWeight.Bold
                             )
                         )
                         state.session?.let {
                             Text(
-                                text = "M/C #${it.session.machineNumber}  •  Pinch to zoom",
-                                style = MaterialTheme.typography.labelSmall.copy(color = ClassicSlate)
+                                text = "M/C #${it.session.machineNumber}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = IbmPlexMonoFamily,
+                                    color = IndSilverGrey
+                                )
                             )
                         }
                     }
                 }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(IndAmber)
+                )
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .background(ClassicKeybed)
+                        .background(IndNavyDeep)
                         .pointerInput(state.bitmap) {
                             detectTransformGestures { _, pan, zoom, _ ->
                                 val newScale = (scale * zoom).coerceIn(1f, 4f)
@@ -714,17 +718,14 @@ fun ReportImagePreviewDialog(
                 ) {
                     if (state.isGenerating) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = ClassicBlue)
+                            CircularProgressIndicator(color = IndAmber)
                             Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                "Rendering high-resolution 528-spindle report...",
-                                color = ClassicSlate
-                            )
+                            Text(s.renderingImage, color = IndIvoryBright)
                         }
                     } else state.bitmap?.let { bmp ->
                         Image(
                             bitmap = bmp.asImageBitmap(),
-                            contentDescription = "Generated inspection report image",
+                            contentDescription = s.centeringReportsTitle,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -743,42 +744,32 @@ fun ReportImagePreviewDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(ClassicSurface)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .background(IndIvoryBright)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
+                        IndustrialButton(
+                            text = s.savePngBtn,
                             onClick = onSave,
+                            style = IndButtonStyle.GREEN,
+                            icon = Icons.Default.Download,
+                            chamfered = true,
+                            height = 48.dp,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
-                                .testTag("save_report_image_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SignalEmerald,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(Icons.Default.Download, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("SAVE IMAGE", fontWeight = FontWeight.Bold)
-                        }
-                        Button(
+                                .testTag("save_report_image_button")
+                        )
+                        IndustrialButton(
+                            text = s.share,
                             onClick = onShare,
+                            style = IndButtonStyle.NAVY,
+                            icon = Icons.Default.Share,
+                            chamfered = true,
+                            height = 48.dp,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
-                                .testTag("share_report_image_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ClassicBlue,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("SHARE", fontWeight = FontWeight.Bold)
-                        }
+                                .testTag("share_report_image_button")
+                        )
                     }
                 }
             }
