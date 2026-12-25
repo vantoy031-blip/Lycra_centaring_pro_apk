@@ -136,11 +136,16 @@ fun LibraryScreen(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     s.libraryTitle,
                     style = MaterialTheme.typography.headlineMedium.copy(color = IndNavy, fontWeight = FontWeight.Bold),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2
                 )
                 IndustrialButton(
                     text = s.add,
@@ -219,7 +224,11 @@ fun LibraryScreen(
 
                     3 -> {
                         item {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 SectionHeaderLabel("${s.singleColorsHeader} (${colors.size})", modifier = Modifier.weight(1f))
                                 IndustrialButton(
                                     text = s.newComboBtn,
@@ -323,6 +332,7 @@ fun LibraryScreen(
             availableColors = colors,
             initialName = editingCombo?.name.orEmpty(),
             initialSelected = editingCombo?.colors.orEmpty(),
+            onAddCustomColor = { name, hex -> onSaveColor(name, hex, null) },
             onDismiss = { showComboDialog = false },
             onSave = { name, selected -> onSaveCombination(name, selected, editingCombo?.id); showComboDialog = false }
         )
@@ -335,6 +345,7 @@ fun LibraryScreen(
             colors = colors,
             combinations = combinations,
             existing = editingProfile,
+            onAddCustomColor = { name, hex -> onSaveColor(name, hex, null) },
             onDismiss = { showProfileDialog = false },
             onSave = { c, l, selected -> onSaveProfile(c, l, selected, editingProfile?.id); showProfileDialog = false }
         )
@@ -411,12 +422,14 @@ private fun MultiColorBuilderDialog(
     availableColors: List<ConeColorEntity>,
     initialName: String,
     initialSelected: List<ConeColorItem>,
+    onAddCustomColor: (String, String) -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, List<ConeColorItem>) -> Unit
 ) {
     val s = LocalAppStrings.current
     var name by remember(initialName) { mutableStateOf(initialName) }
     val selected = remember { mutableStateListOf<ConeColorItem>().apply { addAll(initialSelected) } }
+    var showInlinePalette by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -434,7 +447,11 @@ private fun MultiColorBuilderDialog(
                     shape = industrialBoxShape(2.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                ColorSequenceEditor(selected = selected, availableColors = availableColors)
+                ColorSequenceEditor(
+                    selected = selected,
+                    availableColors = availableColors,
+                    onOpenPalette = { showInlinePalette = true }
+                )
             }
         },
         confirmButton = {
@@ -442,6 +459,18 @@ private fun MultiColorBuilderDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel, color = IndTextMuted) } }
     )
+
+    if (showInlinePalette) {
+        ColorPickerDialog(
+            title = s.addColorTitle,
+            onDismiss = { showInlinePalette = false },
+            onSave = { colorName, hex ->
+                onAddCustomColor(colorName, hex)
+                selected.add(ConeColorItem("custom_${System.currentTimeMillis()}", colorName, hex))
+                showInlinePalette = false
+            }
+        )
+    }
 }
 
 @Composable
@@ -451,6 +480,7 @@ private fun ProfileEditorDialog(
     colors: List<ConeColorEntity>,
     combinations: List<ColorCombinationEntity>,
     existing: ProductionProfileEntity?,
+    onAddCustomColor: (String, String) -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, List<ConeColorItem>) -> Unit
 ) {
@@ -458,6 +488,7 @@ private fun ProfileEditorDialog(
     var countText by remember(existing?.id) { mutableStateOf(existing?.countLabel.orEmpty()) }
     var lotText by remember(existing?.id) { mutableStateOf(existing?.lotLabel.orEmpty()) }
     val selectedColors = remember(existing?.id) { mutableStateListOf<ConeColorItem>().apply { addAll(existing?.colors.orEmpty()) } }
+    var showInlinePalette by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -525,7 +556,11 @@ private fun ProfileEditorDialog(
                         }
                     }
                 }
-                ColorSequenceEditor(selected = selectedColors, availableColors = colors)
+                ColorSequenceEditor(
+                    selected = selectedColors,
+                    availableColors = colors,
+                    onOpenPalette = { showInlinePalette = true }
+                )
             }
         },
         confirmButton = {
@@ -540,13 +575,26 @@ private fun ProfileEditorDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel, color = IndTextMuted) } }
     )
+
+    if (showInlinePalette) {
+        ColorPickerDialog(
+            title = s.addColorTitle,
+            onDismiss = { showInlinePalette = false },
+            onSave = { name, hex ->
+                onAddCustomColor(name, hex)
+                selectedColors.add(ConeColorItem("custom_${System.currentTimeMillis()}", name, hex))
+                showInlinePalette = false
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColorSequenceEditor(
     selected: MutableList<ConeColorItem>,
-    availableColors: List<ConeColorEntity>
+    availableColors: List<ConeColorEntity>,
+    onOpenPalette: (() -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -555,7 +603,18 @@ private fun ColorSequenceEditor(
             ConeTipColorSwatch(colors = selected, width = 92.dp, height = 30.dp, cornerRadius = 1.dp)
             Text(
                 if (selected.isEmpty()) s.noneSelected else "${selected.size} • ${ColorSpec.splitPercentLabel(selected.size)}",
-                style = MaterialTheme.typography.labelSmall.copy(color = IndCharcoal, fontWeight = FontWeight.SemiBold)
+                style = MaterialTheme.typography.labelSmall.copy(color = IndCharcoal, fontWeight = FontWeight.SemiBold),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (onOpenPalette != null) {
+            IndustrialButton(
+                text = if (s.isBangla) "কালার প্যালেট থেকে নতুন রঙ" else "Pick Any Color from Palette",
+                onClick = onOpenPalette,
+                style = IndButtonStyle.STEEL,
+                icon = Icons.Default.Add,
+                height = 48.dp,
+                modifier = Modifier.fillMaxWidth().testTag("profile_open_palette_button")
             )
         }
         if (selected.isNotEmpty()) {

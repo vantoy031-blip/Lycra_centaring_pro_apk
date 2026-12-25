@@ -141,7 +141,7 @@ fun ConeToBagScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(s.todayCombinedLabel, style = MaterialTheme.typography.labelSmall.copy(color = IndGreen, fontWeight = FontWeight.Bold))
@@ -170,7 +170,7 @@ fun ConeToBagScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         SectionHeaderLabel(s.step1Profile, modifier = Modifier.weight(1f))
                         IndustrialButton(

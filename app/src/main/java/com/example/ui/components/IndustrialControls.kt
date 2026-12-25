@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -132,28 +133,29 @@ fun IndustrialButton(
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick
-            )
+            ),
+        propagateMinConstraints = true
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(bottom = (3.5.dp - pressOffset).coerceAtLeast(1.dp))
                 .offset { IntOffset(0, pressOffset.roundToPx()) }
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(faceTop, faceBottom)))
-                .border(1.dp, border, shape),
+                .border(1.dp, border, shape)
+                .drawWithContent {
+                    drawContent()
+                    drawLine(
+                        color = Color.White.copy(alpha = if (enabled) 0.28f else 0.1f),
+                        start = Offset(0f, 1.dp.toPx() / 2f),
+                        end = Offset(size.width, 1.dp.toPx() / 2f),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                },
             contentAlignment = Alignment.Center
         ) {
-            // Subtle metallic top highlight bevel
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Color.White.copy(alpha = if (enabled) 0.28f else 0.1f))
-            )
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
+                modifier = Modifier.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
