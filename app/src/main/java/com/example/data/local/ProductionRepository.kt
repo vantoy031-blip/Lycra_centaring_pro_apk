@@ -5,6 +5,7 @@ import com.example.domain.ConeBagMath
 import com.example.domain.ConeColorItem
 import com.example.domain.DateTimeUtil
 import com.example.domain.InspectionStatus
+import com.example.domain.ProductionCalculationEngine
 import com.example.domain.SpindleSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +24,8 @@ enum class BackupScope(val label: String) {
 
 class ProductionRepository(
     private val dao: ProductionDao,
-    private val inspectionDao: InspectionDao
+    private val inspectionDao: InspectionDao,
+    private val v3Dao: V3Dao? = null
 ) {
     val counts: Flow<List<CountEntity>> = dao.observeCounts()
     val lots: Flow<List<LotEntity>> = dao.observeLots()
@@ -33,6 +35,9 @@ class ProductionRepository(
     val entries: Flow<List<ProductionEntryEntity>> = dao.observeEntries()
     val nextUndoOp: Flow<OperationLogEntity?> = dao.observeNextUndoOp()
     val nextRedoOp: Flow<OperationLogEntity?> = dao.observeNextRedoOp()
+    val joyMessages: Flow<List<JoyMessageEntity>>? = v3Dao?.observeJoyMessages()
+    val deletionAudits: Flow<List<DeletionAuditEntity>>? = v3Dao?.observeDeletionAudits()
+    val verificationLogs: Flow<List<VerificationLogEntity>>? = v3Dao?.observeVerificationLogs()
 
     suspend fun ensureDefaultColors() {
         if (dao.getColorCount() == 0) {
@@ -289,7 +294,7 @@ class ProductionRepository(
         notes: String = ""
     ): Result<ProductionEntryEntity> = runCatching {
         require(totalCones >= 0) { "Cone quantity must be non-negative." }
-        val breakdown = ConeBagMath.calculate(totalCones)
+        val breakdown = ProductionCalculationEngine.calculateBagBreakdownInt(totalCones)
         val now = System.currentTimeMillis()
         val entity = ProductionEntryEntity(
             id = UUID.randomUUID().toString(),
@@ -297,9 +302,9 @@ class ProductionRepository(
             countSnapshot = profile.countLabel,
             lotSnapshot = profile.lotLabel,
             colorsSnapshotJson = profile.colorsJson,
-            totalCones = breakdown.totalCones,
-            completeBags = breakdown.completeBags,
-            remainingCones = breakdown.remainingCones,
+            totalCones = breakdown.totalCones.toInt(),
+            completeBags = breakdown.fullBags.toInt(),
+            remainingCones = breakdown.remainingCones.toInt(),
             entryDate = DateTimeUtil.toDateKey(now),
             entryTimeMs = now,
             updatedAtMs = now,
@@ -327,12 +332,12 @@ class ProductionRepository(
     ): Result<ProductionEntryEntity> = runCatching {
         val before = dao.getEntryById(entryId) ?: error("Production entry not found.")
         require(newTotalCones >= 0) { "Cone quantity must be non-negative." }
-        val breakdown = ConeBagMath.calculate(newTotalCones)
+        val breakdown = ProductionCalculationEngine.calculateBagBreakdownInt(newTotalCones)
         val now = System.currentTimeMillis()
         val updated = before.copy(
-            totalCones = breakdown.totalCones,
-            completeBags = breakdown.completeBags,
-            remainingCones = breakdown.remainingCones,
+            totalCones = breakdown.totalCones.toInt(),
+            completeBags = breakdown.fullBags.toInt(),
+            remainingCones = breakdown.remainingCones.toInt(),
             notes = newNotes.trim(),
             updatedAtMs = now
         )
@@ -365,6 +370,105 @@ class ProductionRepository(
         )
     }
 
+    // ---------- Version 03: Strictly-Scoped Delete All & Selective Deletion ----------
+    suspend fun deleteAllProductionEntries(filterDescription: String = "All Production History"): Int =
+        withContext(Dispatchers.IO) {
+            val deleted = dao.deleteAllProductionEntriesOnly()
+            v3Dao?.insertDeletionAudit(
+                DeletionAuditEntity(
+                    id = UUID.randomUUID().toString(),
+                    scope = "PRODUCTION_ALL",
+                    deletedCount = deleted,
+                    filterDescription = filterDescription,
+                    deletedAtMs = System.currentTimeMillis()
+                )
+            )
+            deleted
+        }
+
+    suspend fun deleteFilteredProductionEntries(
+        ids: List<String>,
+        filterDescription: String
+    ): Int = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext 0
+        val deleted = dao.deleteProductionEntriesBatch(ids)
+        v3Dao?.insertDeletionAudit(
+            DeletionAuditEntity(
+                id = UUID.randomUUID().toString(),
+                scope = "PRODUCTION_FILTERED",
+                deletedCount = deleted,
+                filterDescription = filterDescription,
+                deletedAtMs = System.currentTimeMillis()
+            )
+        )
+        deleted
+    }
+
+    suspend fun recordCenteringDeletionAudit(deletedCount: Int) = withContext(Dispatchers.IO) {
+        v3Dao?.insertDeletionAudit(
+            DeletionAuditEntity(
+                id = UUID.randomUUID().toString(),
+                scope = "CENTERING_ALL",
+                deletedCount = deletedCount,
+                filterDescription = "All Centering History Sessions",
+                deletedAtMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    // ---------- Version 03: Integrity Verification & Safe Recalculation Repair ----------
+    suspend fun runAndLogVerification(): ProductionCalculationEngine.VerificationResult =
+        withContext(Dispatchers.IO) {
+            val entries = dao.getEntriesOnce()
+            val res = ProductionCalculationEngine.verifyCalculationIntegrity(entries)
+            v3Dao?.insertVerificationLog(
+                VerificationLogEntity(
+                    id = UUID.randomUUID().toString(),
+                    checkedAtMs = res.checkedAtMs,
+                    sourceEntryCount = res.sourceEntryCount,
+                    groupCount = res.groupCount,
+                    totalCones = res.sourceTotalCones,
+                    totalFullBags = res.grandTotalFullBags,
+                    totalRemainingCones = res.grandTotalRemainingCones,
+                    isValid = res.isValid,
+                    details = if (res.isValid) "OK" else res.discrepancies.joinToString("; ") { it.messageEn }
+                )
+            )
+            res
+        }
+
+    /** Re-syncs derived bag/remainder columns from source totalCones without ever altering cones. */
+    suspend fun recalculateAndRepairEntries(): Pair<Int, ProductionCalculationEngine.VerificationResult> =
+        withContext(Dispatchers.IO) {
+            val entries = dao.getEntriesOnce()
+            var repaired = 0
+            val now = System.currentTimeMillis()
+            for (e in entries) {
+                val safeCones = e.totalCones.coerceAtLeast(0)
+                val exact = ProductionCalculationEngine.calculateBagBreakdownInt(safeCones)
+                if (e.completeBags != exact.fullBags.toInt() || e.remainingCones != exact.remainingCones.toInt()) {
+                    dao.upsertEntry(
+                        e.copy(
+                            completeBags = exact.fullBags.toInt(),
+                            remainingCones = exact.remainingCones.toInt(),
+                            updatedAtMs = now
+                        )
+                    )
+                    repaired++
+                }
+            }
+            repaired to runAndLogVerification()
+        }
+
+    // ---------- Version 03: JOY Assistant Persistent Chat ----------
+    suspend fun saveJoyMessage(msg: JoyMessageEntity) {
+        v3Dao?.insertJoyMessage(msg)
+    }
+
+    suspend fun clearJoyConversation() {
+        v3Dao?.clearJoyMessages()
+    }
+
     // ---------- Persistent Undo / Redo ----------
     suspend fun undo(): String? {
         val op = dao.getNextUndoOp() ?: return null
@@ -395,8 +499,8 @@ class ProductionRepository(
     suspend fun exportBackupJson(scope: BackupScope): String = withContext(Dispatchers.IO) {
         val root = JSONObject().apply {
             put("app", "LYCRA CENTERING PRO")
-            put("version", 2)
-            put("schemaVersion", 2)
+            put("version", 3)
+            put("schemaVersion", 3)
             put("scope", scope.name)
             put("developer", "Inaya's Home Software")
             put("exportedAtMs", System.currentTimeMillis())

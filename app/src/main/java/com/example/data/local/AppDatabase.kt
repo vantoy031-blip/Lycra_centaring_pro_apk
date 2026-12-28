@@ -18,14 +18,18 @@ import com.example.domain.ColorSpec
         ColorCombinationEntity::class,
         ProductionProfileEntity::class,
         ProductionEntryEntity::class,
-        OperationLogEntity::class
+        OperationLogEntity::class,
+        JoyMessageEntity::class,
+        VerificationLogEntity::class,
+        DeletionAuditEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun inspectionDao(): InspectionDao
     abstract fun productionDao(): ProductionDao
+    abstract fun v3Dao(): V3Dao
 
     companion object {
         @Volatile
@@ -149,6 +153,60 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Safe non-destructive migration from Version 02 -> Version 03.
+         * Never modifies or deletes any existing inspection or production records/libraries.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `joy_messages` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `isUser` INTEGER NOT NULL,
+                        `text` TEXT NOT NULL,
+                        `timestampMs` INTEGER NOT NULL,
+                        `contextJson` TEXT NOT NULL,
+                        `reportFilterLabel` TEXT NOT NULL,
+                        `hasReportShortcut` INTEGER NOT NULL,
+                        `isVerified` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_joy_messages_timestampMs` ON `joy_messages` (`timestampMs`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `verification_logs` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `checkedAtMs` INTEGER NOT NULL,
+                        `sourceEntryCount` INTEGER NOT NULL,
+                        `groupCount` INTEGER NOT NULL,
+                        `totalCones` INTEGER NOT NULL,
+                        `totalFullBags` INTEGER NOT NULL,
+                        `totalRemainingCones` INTEGER NOT NULL,
+                        `isValid` INTEGER NOT NULL,
+                        `details` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_verification_logs_checkedAtMs` ON `verification_logs` (`checkedAtMs`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `deletion_audit_logs` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `scope` TEXT NOT NULL,
+                        `deletedCount` INTEGER NOT NULL,
+                        `filterDescription` TEXT NOT NULL,
+                        `deletedAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_deletion_audit_logs_deletedAtMs` ON `deletion_audit_logs` (`deletedAtMs`)")
+            }
+        }
+
         private fun seedDefaultColors(db: SupportSQLiteDatabase) {
             val now = System.currentTimeMillis()
             for ((id, name, hex) in ColorSpec.DEFAULT_COLORS) {
@@ -173,7 +231,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "lycra_centering_pro.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .addCallback(DEFAULT_CALLBACK)
                     .build()
                     .also { INSTANCE = it }

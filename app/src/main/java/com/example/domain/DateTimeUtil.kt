@@ -1,6 +1,7 @@
 package com.example.domain
 
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -30,4 +31,43 @@ object DateTimeUtil {
     fun formatTimeSeconds(epochMs: Long): String = displayTimeSecondsFormat.get()!!.format(Date(epochMs))
     fun formatDateTime(epochMs: Long): String = displayDateTimeFormat.get()!!.format(Date(epochMs))
     fun formatFileStamp(epochMs: Long): String = fileTimestampFormat.get()!!.format(Date(epochMs))
+
+    fun todayKey(nowMs: Long = System.currentTimeMillis()): String = toDateKey(nowMs)
+
+    fun daysAgoKey(days: Int, nowMs: Long = System.currentTimeMillis()): String {
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            add(Calendar.DAY_OF_YEAR, -days)
+        }
+        return toDateKey(cal.timeInMillis)
+    }
+
+    fun lastMonthRange(nowMs: Long = System.currentTimeMillis()): Pair<String, String> {
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, -1)
+        }
+        val start = toDateKey(cal.timeInMillis)
+        cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+        val end = toDateKey(cal.timeInMillis)
+        return start to end
+    }
+
+    fun thisMonthRange(nowMs: Long = System.currentTimeMillis()): Pair<String, String> {
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        val start = toDateKey(cal.timeInMillis)
+        cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+        val end = toDateKey(cal.timeInMillis)
+        return start to end
+    }
+
+    fun isWithinDateRange(dateKey: String, startDate: String?, endDate: String?): Boolean {
+        if (startDate != null && dateKey < startDate) return false
+        if (endDate != null && dateKey > endDate) return false
+        return true
+    }
 }

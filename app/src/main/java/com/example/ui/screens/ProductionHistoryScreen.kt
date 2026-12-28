@@ -22,8 +22,10 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,16 +76,22 @@ fun ProductionHistoryScreen(
     nextRedoOp: OperationLogEntity?,
     onEditEntry: (entryId: String, rawCones: String, notes: String) -> Unit,
     onDeleteEntry: (String) -> Unit,
+    onDeleteAll: () -> Unit,
+    onDeleteFiltered: (ids: List<String>, description: String) -> Unit,
+    onOpenBackupSettings: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val s = LocalAppStrings.current
+    val v3 = s.v3
     var search by remember { mutableStateOf("") }
     var selectedDate by remember { mutableStateOf<String?>(null) }
     var selectedColorKey by remember { mutableStateOf<String?>(null) }
     var editingEntry by remember { mutableStateOf<ProductionEntryEntity?>(null) }
     var deletingEntry by remember { mutableStateOf<ProductionEntryEntity?>(null) }
+    var deleteAllStep by remember { mutableStateOf(0) } // 0=closed, 1=first confirm, 2=final confirm
+    var showSelectiveDeleteDialog by remember { mutableStateOf(false) }
 
     val availableDates = remember(entries) { entries.map { it.entryDate }.distinct().sortedDescending() }
     val availableColors = remember(entries) {
@@ -131,6 +139,35 @@ fun ProductionHistoryScreen(
                 }
                 IconButton(onClick = onRedo, enabled = nextRedoOp != null) {
                     Icon(Icons.AutoMirrored.Filled.Redo, s.redo, tint = if (nextRedoOp != null) IndNavy else IndTextMuted.copy(alpha = 0.4f))
+                }
+            }
+
+            // Version 03 Delete All & Selective Delete Action Bar (strictly Production History only)
+            if (entries.isNotEmpty()) {
+                val hasActiveFilter = search.isNotBlank() || selectedDate != null || selectedColorKey != null
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (hasActiveFilter && filtered.isNotEmpty()) {
+                        IndustrialButton(
+                            text = "${v3.selectiveDeleteBtn} (${filtered.size})",
+                            onClick = { showSelectiveDeleteDialog = true },
+                            style = IndButtonStyle.AMBER,
+                            icon = Icons.Default.Delete,
+                            height = 48.dp,
+                            modifier = Modifier.weight(1f).testTag("prod_delete_filtered_button")
+                        )
+                    }
+                    IndustrialButton(
+                        text = "${v3.deleteAllBtn} (${entries.size})",
+                        onClick = { deleteAllStep = 1 },
+                        style = IndButtonStyle.RED,
+                        icon = Icons.Default.DeleteSweep,
+                        chamfered = true,
+                        height = 48.dp,
+                        modifier = Modifier.weight(1f).testTag("prod_delete_all_button")
+                    )
                 }
             }
 
@@ -274,6 +311,107 @@ fun ProductionHistoryScreen(
                 IndustrialButton(text = s.delete, onClick = { onDeleteEntry(entry.id); deletingEntry = null }, style = IndButtonStyle.RED, height = 48.dp)
             },
             dismissButton = { TextButton(onClick = { deletingEntry = null }) { Text(s.cancel, color = IndTextMuted) } }
+        )
+    }
+
+    // Step 1: Delete All Production History Warning + Backup Offer
+    if (deleteAllStep == 1) {
+        AlertDialog(
+            onDismissRequest = { deleteAllStep = 0 },
+            shape = industrialBoxShape(2.dp),
+            containerColor = IndIvoryBright,
+            icon = { Icon(Icons.Default.Warning, null, tint = IndRed) },
+            title = { Text(v3.deleteAllStep1Title, color = IndRed, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${entries.size} ${s.statEntries}\n\n${v3.deleteAllStep1BodyProd}",
+                        color = IndCharcoal
+                    )
+                    TextButton(onClick = { deleteAllStep = 0; onOpenBackupSettings() }) {
+                        Text(v3.deleteAllBackupFirstBtn, color = IndNavy, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = {
+                IndustrialButton(
+                    text = v3.deleteAllContinueBtn,
+                    onClick = { deleteAllStep = 2 },
+                    style = IndButtonStyle.RED,
+                    height = 48.dp,
+                    modifier = Modifier.testTag("prod_delete_all_step1_confirm")
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteAllStep = 0 }) { Text(s.cancel, color = IndTextMuted) }
+            }
+        )
+    }
+
+    // Step 2: Final Irreversible Confirmation
+    if (deleteAllStep == 2) {
+        AlertDialog(
+            onDismissRequest = { deleteAllStep = 0 },
+            shape = industrialBoxShape(2.dp),
+            containerColor = IndIvoryBright,
+            icon = { Icon(Icons.Default.DeleteSweep, null, tint = IndRed) },
+            title = { Text(v3.deleteAllStep2Title, color = IndRed, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "${entries.size} ${s.statEntries}\n\n${v3.deleteAllStep2BodyProd}",
+                    color = IndCharcoal
+                )
+            },
+            confirmButton = {
+                IndustrialButton(
+                    text = v3.deleteAllConfirmFinalBtn,
+                    onClick = {
+                        deleteAllStep = 0
+                        onDeleteAll()
+                    },
+                    style = IndButtonStyle.RED,
+                    height = 48.dp,
+                    modifier = Modifier.testTag("prod_delete_all_step2_confirm")
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteAllStep = 0 }) { Text(s.cancel, color = IndTextMuted) }
+            }
+        )
+    }
+
+    if (showSelectiveDeleteDialog) {
+        val desc = buildList {
+            if (search.isNotBlank()) add("Search='$search'")
+            selectedDate?.let { add("Date=$it") }
+            selectedColorKey?.let { add("Color=$it") }
+        }.joinToString(", ").ifBlank { "Filtered" }
+        AlertDialog(
+            onDismissRequest = { showSelectiveDeleteDialog = false },
+            shape = industrialBoxShape(2.dp),
+            containerColor = IndIvoryBright,
+            title = { Text(v3.selectiveDeleteTitle, color = IndAmberDark, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "${filtered.size} ${s.statEntries} ($desc)\n\n${v3.selectiveDeleteHint}",
+                    color = IndCharcoal
+                )
+            },
+            confirmButton = {
+                IndustrialButton(
+                    text = v3.selectiveDeleteConfirmBtn,
+                    onClick = {
+                        val ids = filtered.map { it.id }
+                        showSelectiveDeleteDialog = false
+                        onDeleteFiltered(ids, desc)
+                    },
+                    style = IndButtonStyle.RED,
+                    height = 48.dp
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showSelectiveDeleteDialog = false }) { Text(s.cancel, color = IndTextMuted) }
+            }
         )
     }
 }

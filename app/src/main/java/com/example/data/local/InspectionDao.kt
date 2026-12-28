@@ -71,6 +71,18 @@ interface InspectionDao {
     @Query("DELETE FROM inspection_sessions WHERE id = :sessionId")
     suspend fun deleteSession(sessionId: String)
 
+    @Query("DELETE FROM spindle_problems")
+    suspend fun deleteAllProblemsRaw(): Int
+
+    @Query("DELETE FROM inspection_sessions")
+    suspend fun deleteAllSessionsRaw(): Int
+
+    @Transaction
+    suspend fun deleteAllCenteringSessionsOnly(): Int {
+        deleteAllProblemsRaw()
+        return deleteAllSessionsRaw()
+    }
+
     @Transaction
     suspend fun recordSpindleProblem(problem: SpindleProblemEntity): Boolean {
         val rowId = insertProblemIgnore(problem)

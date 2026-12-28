@@ -1,70 +1,124 @@
 package com.example.report
 
 import com.example.data.local.ProductionEntryEntity
-import com.example.domain.ColorSpec
 import com.example.domain.ConeBagMath
 import com.example.domain.ConeColorItem
+import com.example.domain.ProductionCalculationEngine
 
 data class ProductionGroupSummary(
     val key: String,
     val label: String,
     val subLabel: String = "",
     val colors: List<ConeColorItem> = emptyList(),
-    val totals: ConeBagMath.SummaryTotals
+    val totals: ConeBagMath.SummaryTotals,
+    val groupCount: Int = 0
 )
 
+/**
+ * Delegates ALL summaries directly to the centralized Version 03
+ * ProductionCalculationEngine (strict Count + Lot + Color Combination grouping).
+ *
+ * NOTE: SummaryTotals.combinedCompleteBags holds the STRICT physical bag sum
+ * (sum of full bags from each separate group) — never pooled across different groups.
+ */
 object ProductionSummaryHelper {
 
-    fun overall(entries: List<ProductionEntryEntity>): ConeBagMath.SummaryTotals =
-        ConeBagMath.summarize(entries.map { Triple(it.totalCones, it.completeBags, it.remainingCones) })
+    fun overall(entries: List<ProductionEntryEntity>): ConeBagMath.SummaryTotals {
+        val groups = ProductionCalculationEngine.aggregateProductionGroups(entries)
+        val grand = ProductionCalculationEngine.calculateGrandTotals(groups)
+        var sumIndBags = 0L
+        var sumIndRem = 0L
+        for (e in entries) {
+            val b = ProductionCalculationEngine.calculateBagBreakdownInt(e.totalCones)
+            sumIndBags += b.fullBags
+            sumIndRem += b.remainingCones
+        }
+        return ConeBagMath.SummaryTotals(
+            entryCount = grand.entryCount,
+            totalCones = grand.totalCones,
+            sumOfIndividualBags = sumIndBags,
+            sumOfIndividualRemaining = sumIndRem,
+            combinedCompleteBags = grand.totalFullBags,
+            combinedRemainingCones = grand.totalRemainingCones
+        )
+    }
+
+    fun bagWiseGroups(entries: List<ProductionEntryEntity>): List<ProductionCalculationEngine.ProductionGroupRecord> =
+        ProductionCalculationEngine.aggregateProductionGroups(entries)
 
     fun byCount(entries: List<ProductionEntryEntity>): List<ProductionGroupSummary> =
-        entries.groupBy { it.countSnapshot.trim().ifEmpty { "Unknown" } }
-            .map { (count, list) ->
-                ProductionGroupSummary(
-                    key = count,
-                    label = count,
-                    subLabel = "${list.size} entry(ies)",
-                    totals = overall(list)
+        ProductionCalculationEngine.calculateCountWiseSummary(entries).map { cat ->
+            ProductionGroupSummary(
+                key = cat.key,
+                label = cat.label,
+                subLabel = cat.subLabel,
+                colors = cat.colors,
+                groupCount = cat.groupCount,
+                totals = ConeBagMath.SummaryTotals(
+                    entryCount = cat.entryCount,
+                    totalCones = cat.totalCones,
+                    sumOfIndividualBags = cat.totalFullBags,
+                    sumOfIndividualRemaining = cat.totalRemainingCones,
+                    combinedCompleteBags = cat.totalFullBags,
+                    combinedRemainingCones = cat.totalRemainingCones
                 )
-            }
-            .sortedBy { it.label.lowercase() }
+            )
+        }
 
     fun byLot(entries: List<ProductionEntryEntity>): List<ProductionGroupSummary> =
-        entries.groupBy { it.lotSnapshot.trim().ifEmpty { "Unknown" } }
-            .map { (lot, list) ->
-                ProductionGroupSummary(
-                    key = lot,
-                    label = lot,
-                    subLabel = "${list.size} entry(ies)",
-                    totals = overall(list)
+        ProductionCalculationEngine.calculateLotWiseSummary(entries).map { cat ->
+            ProductionGroupSummary(
+                key = cat.key,
+                label = cat.label,
+                subLabel = cat.subLabel,
+                colors = cat.colors,
+                groupCount = cat.groupCount,
+                totals = ConeBagMath.SummaryTotals(
+                    entryCount = cat.entryCount,
+                    totalCones = cat.totalCones,
+                    sumOfIndividualBags = cat.totalFullBags,
+                    sumOfIndividualRemaining = cat.totalRemainingCones,
+                    combinedCompleteBags = cat.totalFullBags,
+                    combinedRemainingCones = cat.totalRemainingCones
                 )
-            }
-            .sortedBy { it.label.lowercase() }
+            )
+        }
 
     fun byColor(entries: List<ProductionEntryEntity>): List<ProductionGroupSummary> =
-        entries.groupBy { ColorSpec.formatColorKey(it.colors) }
-            .map { (key, list) ->
-                val colors = list.first().colors
-                ProductionGroupSummary(
-                    key = key,
-                    label = ColorSpec.formatColorNames(colors),
-                    subLabel = if (colors.size > 1) "${ColorSpec.splitPercentLabel(colors.size)} • ${list.size} entry(ies)" else "${list.size} entry(ies)",
-                    colors = colors,
-                    totals = overall(list)
+        ProductionCalculationEngine.calculateColorWiseSummary(entries).map { cat ->
+            ProductionGroupSummary(
+                key = cat.key,
+                label = cat.label,
+                subLabel = cat.subLabel,
+                colors = cat.colors,
+                groupCount = cat.groupCount,
+                totals = ConeBagMath.SummaryTotals(
+                    entryCount = cat.entryCount,
+                    totalCones = cat.totalCones,
+                    sumOfIndividualBags = cat.totalFullBags,
+                    sumOfIndividualRemaining = cat.totalRemainingCones,
+                    combinedCompleteBags = cat.totalFullBags,
+                    combinedRemainingCones = cat.totalRemainingCones
                 )
-            }
-            .sortedBy { it.label.lowercase() }
+            )
+        }
 
     fun byDate(entries: List<ProductionEntryEntity>): List<ProductionGroupSummary> =
-        entries.groupBy { it.entryDate }
-            .map { (date, list) ->
-                ProductionGroupSummary(
-                    key = date,
-                    label = date,
-                    subLabel = "${list.size} entry(ies)",
-                    totals = overall(list)
+        ProductionCalculationEngine.calculateDateWiseSummary(entries).map { cat ->
+            ProductionGroupSummary(
+                key = cat.key,
+                label = cat.label,
+                subLabel = cat.subLabel,
+                colors = cat.colors,
+                groupCount = cat.groupCount,
+                totals = ConeBagMath.SummaryTotals(
+                    entryCount = cat.entryCount,
+                    totalCones = cat.totalCones,
+                    sumOfIndividualBags = cat.totalFullBags,
+                    sumOfIndividualRemaining = cat.totalRemainingCones,
+                    combinedCompleteBags = cat.totalFullBags,
+                    combinedRemainingCones = cat.totalRemainingCones
                 )
-            }
-            .sortedByDescending { it.key }
+            )
+        }
 }

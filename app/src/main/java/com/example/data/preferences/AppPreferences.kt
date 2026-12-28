@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.AppLanguage
 import com.example.domain.KeyDensity
+import com.example.performance.PerformanceMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -21,7 +22,8 @@ data class UserSettings(
     val keyDensity: KeyDensity = KeyDensity.COMPACT,
     val autoLandscape: Boolean = true,
     val language: AppLanguage = AppLanguage.BANGLA,
-    val introEnabled: Boolean = true
+    val introEnabled: Boolean = true,
+    val performanceMode: PerformanceMode = PerformanceMode.AUTO
 )
 
 class AppPreferences(private val context: Context) {
@@ -33,6 +35,7 @@ class AppPreferences(private val context: Context) {
         val AUTO_LANDSCAPE = booleanPreferencesKey("auto_landscape")
         val LANGUAGE = stringPreferencesKey("app_language")
         val INTRO_ENABLED = booleanPreferencesKey("intro_enabled")
+        val PERFORMANCE_MODE = stringPreferencesKey("performance_mode")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -43,7 +46,8 @@ class AppPreferences(private val context: Context) {
             keyDensity = KeyDensity.fromStored(prefs[Keys.KEY_DENSITY] ?: KeyDensity.COMPACT.name),
             autoLandscape = prefs[Keys.AUTO_LANDSCAPE] ?: true,
             language = AppLanguage.fromCode(prefs[Keys.LANGUAGE]),
-            introEnabled = prefs[Keys.INTRO_ENABLED] ?: true
+            introEnabled = prefs[Keys.INTRO_ENABLED] ?: true,
+            performanceMode = PerformanceMode.fromStored(prefs[Keys.PERFORMANCE_MODE])
         )
     }
 
@@ -73,5 +77,9 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setIntroEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.INTRO_ENABLED] = enabled }
+    }
+
+    suspend fun setPerformanceMode(mode: PerformanceMode) {
+        context.dataStore.edit { it[Keys.PERFORMANCE_MODE] = mode.name }
     }
 }

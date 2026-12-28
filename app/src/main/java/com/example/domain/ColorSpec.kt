@@ -97,6 +97,33 @@ object ColorSpec {
     fun formatColorKey(colors: List<ConeColorItem>): String =
         colors.joinToString("|") { "${it.name.uppercase(Locale.US)}:${normalizeHex(it.hex)}" }
 
+    /**
+     * Order-independent canonical identity key for a complete color combination.
+     * "Red + Green" and "Green + Red" normalize to the exact same key, while
+     * single "Red", single "Green", and "Red + Green" always remain distinct.
+     * Preserves duplicates only if count matters? Using sorted unique canonical tokens
+     * matches the Version 03 rule where color set identity determines group membership.
+     */
+    fun normalizeColorIdentityKey(colors: List<ConeColorItem>): String {
+        if (colors.isEmpty()) return "NO_COLOR"
+        return colors
+            .map { item ->
+                val cleanName = item.name.trim().lowercase(Locale.US).replace(Regex("\\s+"), " ")
+                val hex = normalizeHex(item.hex)
+                val cleanId = item.id.trim().lowercase(Locale.US)
+                // Prefer stable ID when it is a real saved ID (not ephemeral custom_/c_ index),
+                // combined with normalized hex so renamed identical colors don't collide across hexes.
+                if (cleanId.isNotEmpty() && !cleanId.startsWith("custom_") && !cleanId.startsWith("c_")) {
+                    "id:$cleanId"
+                } else {
+                    "nm:$cleanName@$hex"
+                }
+            }
+            .distinct()
+            .sorted()
+            .joinToString("|")
+    }
+
     fun splitPercentLabel(count: Int): String {
         if (count <= 0) return ""
         val pct = 100.0 / count

@@ -453,7 +453,26 @@ fun InspectionScreen(
                     .background(IndBorderDark)
             )
 
-            // Main Split 528-Spindle Workspace (264 left | center steel divider | 264 right)
+            // Main Split 528-Spindle Workspace (262 left | center steel divider | 266 right)
+            val currentProblemSet by androidx.compose.runtime.rememberUpdatedState(problemSet)
+            val currentConfirmClear by androidx.compose.runtime.rememberUpdatedState(settings.confirmBeforeClear)
+            val currentOnClear by androidx.compose.runtime.rememberUpdatedState(onClearSpindle)
+            val currentOnMark by androidx.compose.runtime.rememberUpdatedState(onMarkSpindle)
+            val stableSpindleTap = remember {
+                { num: Int ->
+                    if (currentProblemSet.contains(num)) {
+                        if (currentConfirmClear) {
+                            pendingClearSpindle = num
+                        } else {
+                            currentOnClear(num)
+                        }
+                    } else {
+                        currentOnMark(num)
+                    }
+                }
+            }
+            val perfTier = com.example.performance.LocalPerformanceTier.current
+
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -464,17 +483,7 @@ fun InspectionScreen(
                         spindles = SpindleSpec.SIDE_A_SPINDLES,
                         problemSet = problemSet,
                         density = settings.keyDensity,
-                        onSpindleTap = { num ->
-                            if (problemSet.contains(num)) {
-                                if (settings.confirmBeforeClear) {
-                                    pendingClearSpindle = num
-                                } else {
-                                    onClearSpindle(num)
-                                }
-                            } else {
-                                onMarkSpindle(num)
-                            }
-                        },
+                        onSpindleTap = stableSpindleTap,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -487,17 +496,7 @@ fun InspectionScreen(
                         spindles = SpindleSpec.SIDE_B_SPINDLES,
                         problemSet = problemSet,
                         density = settings.keyDensity,
-                        onSpindleTap = { num ->
-                            if (problemSet.contains(num)) {
-                                if (settings.confirmBeforeClear) {
-                                    pendingClearSpindle = num
-                                } else {
-                                    onClearSpindle(num)
-                                }
-                            } else {
-                                onMarkSpindle(num)
-                            }
-                        },
+                        onSpindleTap = stableSpindleTap,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -508,8 +507,16 @@ fun InspectionScreen(
                 // Rectangular Mechanical Quick Undo Banner (zero pill rounding)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = lastUndo != null && lastUndo.sessionId == session.id,
-                    enter = slideInVertically { it } + fadeIn(),
-                    exit = slideOutVertically { it } + fadeOut(),
+                    enter = if (perfTier == com.example.performance.EffectivePerformanceTier.POWER_SAVING) {
+                        androidx.compose.animation.EnterTransition.None
+                    } else {
+                        slideInVertically { it } + fadeIn()
+                    },
+                    exit = if (perfTier == com.example.performance.EffectivePerformanceTier.POWER_SAVING) {
+                        androidx.compose.animation.ExitTransition.None
+                    } else {
+                        slideOutVertically { it } + fadeOut()
+                    },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 8.dp)
@@ -608,35 +615,43 @@ private fun SpindleSideGrid(
 
         val cellWidth = (availableWidth - gap * (columns - 1)) / columns
         val keyHeight = density.keyHeightDp.dp
-        val fontSize = when {
-            cellWidth < 38.dp -> 10.sp
-            cellWidth < 46.dp -> 11.5.sp
-            cellWidth < 56.dp -> 12.5.sp
-            else -> 13.5.sp
+        val fontSize = remember(cellWidth) {
+            when {
+                cellWidth < 38.dp -> 10.sp
+                cellWidth < 46.dp -> 11.5.sp
+                cellWidth < 56.dp -> 12.5.sp
+                else -> 13.5.sp
+            }
+        }
+        val contentPadding = remember {
+            PaddingValues(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = 5.dp,
+                bottom = 68.dp
+            )
         }
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = horizontalPadding,
-                end = horizontalPadding,
-                top = 5.dp,
-                bottom = 68.dp
-            ),
+            contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(gap)
         ) {
             items(
                 items = spindles,
-                key = { it }
+                key = { it },
+                contentType = { "spindle_key" }
             ) { spindleNumber ->
+                val isProblem = problemSet.contains(spindleNumber)
+                val onKeyClick = remember(spindleNumber, onSpindleTap) { { onSpindleTap(spindleNumber) } }
                 MechanicalSpindleKey(
                     spindleNumber = spindleNumber,
-                    isProblem = problemSet.contains(spindleNumber),
+                    isProblem = isProblem,
                     height = keyHeight,
                     fontSize = fontSize,
-                    onClick = { onSpindleTap(spindleNumber) }
+                    onClick = onKeyClick
                 )
             }
         }

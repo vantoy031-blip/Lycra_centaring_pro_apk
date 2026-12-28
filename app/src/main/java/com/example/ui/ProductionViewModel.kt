@@ -9,18 +9,26 @@ import com.example.data.local.BackupScope
 import com.example.data.local.ColorCombinationEntity
 import com.example.data.local.ConeColorEntity
 import com.example.data.local.CountEntity
+import com.example.data.local.DeletionAuditEntity
+import com.example.data.local.JoyMessageEntity
 import com.example.data.local.LotEntity
 import com.example.data.local.OperationLogEntity
 import com.example.data.local.ProductionEntryEntity
 import com.example.data.local.ProductionProfileEntity
 import com.example.data.local.ProductionRepository
+import com.example.data.local.SessionWithProblems
+import com.example.domain.AppLanguage
 import com.example.domain.ConeBagMath
 import com.example.domain.ConeColorItem
+import com.example.domain.JoyAssistantEngine
+import com.example.domain.ProductionCalculationEngine
 import com.example.report.ProductionExcelExporter
 import com.example.report.ProductionPdfGenerator
 import com.example.report.ProductionReportImageGenerator
 import com.example.ui.components.BitmapPreviewState
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,13 +39,15 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ProductionViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = AppDatabase.getInstance(application)
     private val repository = ProductionRepository(
         dao = database.productionDao(),
-        inspectionDao = database.inspectionDao()
+        inspectionDao = database.inspectionDao(),
+        v3Dao = database.v3Dao()
     )
 
     val counts: StateFlow<List<CountEntity>> = repository.counts
@@ -56,6 +66,12 @@ class ProductionViewModel(application: Application) : AndroidViewModel(applicati
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val nextRedoOp: StateFlow<OperationLogEntity?> = repository.nextRedoOp
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val joyMessages: StateFlow<List<JoyMessageEntity>> =
+        (repository.joyMessages ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val deletionAudits: StateFlow<List<DeletionAuditEntity>> =
+        (repository.deletionAudits ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _selectedProfileId = MutableStateFlow<String?>(null)
     val selectedProfileId: StateFlow<String?> = _selectedProfileId.asStateFlow()
@@ -69,6 +85,15 @@ class ProductionViewModel(application: Application) : AndroidViewModel(applicati
     private val _previewState = MutableStateFlow(BitmapPreviewState())
     val previewState: StateFlow<BitmapPreviewState> = _previewState.asStateFlow()
 
+    private val _verificationResult = MutableStateFlow<ProductionCalculationEngine.VerificationResult?>(null)
+    val verificationResult: StateFlow<ProductionCalculationEngine.VerificationResult?> = _verificationResult.asStateFlow()
+
+    private val _lastJoyFilter = MutableStateFlow<JoyAssistantEngine.JoyReportFilter?>(null)
+    val lastJoyFilter: StateFlow<JoyAssistantEngine.JoyReportFilter?> = _lastJoyFilter.asStateFlow()
+
+    private val _isJoyThinking = MutableStateFlow(false)
+    val isJoyThinking: StateFlow<Boolean> = _isJoyThinking.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 12)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -77,6 +102,9 @@ class ProductionViewModel(application: Application) : AndroidViewModel(applicati
     init {
         viewModelScope.launch {
             repository.ensureDefaultColors()
+            _verificationResult.value = withContext(Dispatchers.Default) {
+                repository.runAndLogVerification()
+            }
         }
     }
 
@@ -113,6 +141,7 @@ class ProductionViewModel(application: Application) : AndroidViewModel(applicati
                     _coneInput.value = ""
                     _entryNotes.value = ""
                     _messages.tryEmit("Saved ${saved.totalCones} cones → ${saved.completeBags} bag(s) + ${saved.remainingCones} rem.")
+                    _verificationResult.value = repository.runAndLogVerification()
                 }
                 .onFailure { _messages.tryEmit(it.localizedMessage ?: "Could not save production entry.") }
         }
@@ -126,7 +155,10 @@ class ProductionViewModel(application: Application) : AndroidViewModel(applicati
         }
         viewModelScope.launch {
             repository.updateProductionEntry(entryId, parsed, notes)
-                .onSuccess { _messages.tryEmit("Updated to ${it.totalCones} cones (${it.completeBags}b + ${it.remainingCones}c).") }
+                .onSuccess {
+                    _messages.tryEmit("Updated to ${it.totalCones} cones (${it.completeBags}b + ${it.remainingCones}c).")
+                    _verificationResult.value = repository.runAndLogVerification()
+                }
                 .onFailure { _messages.tryEmit(it.localizedMessage ?: "Could not update entry.") }
         }
     }
@@ -134,8 +166,140 @@ class ProductionViewModel(application: Application) : AndroidViewModel(applicati
     fun deleteEntry(entryId: String) {
         viewModelScope.launch {
             repository.deleteProductionEntry(entryId)
+            _verificationResult.value = repository.runAndLogVerification()
             _messages.tryEmit("Entry deleted (tap Undo to restore).")
         }
+    }
+
+    // ---------- Version 03: Strictly-Scoped Delete All & Selective Delete ----------
+    fun deleteAllProductionEntries(language: AppLanguage) {
+        viewModelScope.launch {
+            val count = repository.deleteAllProductionEntries()
+            _verificationResult.value = repository.runAndLogVerification()
+            val msg = if (language == AppLanguage.BANGLA) {
+                "$count টি প্রোডাকশন এন্ট্রি মুছে ফেলা হয়েছে। লাইব্রেরি ও সেন্টারিং রেকর্ড অক্ষুণ্ণ রয়েছে।"
+            } else {
+                "Deleted $count production entry(ies). Libraries & centering history are intact."
+            }
+            _messages.tryEmit(msg)
+        }
+    }
+
+    fun deleteFilteredProductionEntries(ids: List<String>, filterDesc: String, language: AppLanguage) {
+        viewModelScope.launch {
+            val count = repository.deleteFilteredProductionEntries(ids, filterDesc)
+            _verificationResult.value = repository.runAndLogVerification()
+            val msg = if (language == AppLanguage.BANGLA) {
+                "নির্বাচিত $count টি প্রোডাকশন এন্ট্রি মুছে ফেলা হয়েছে।"
+            } else {
+                "Deleted $count selected production entry(ies)."
+            }
+            _messages.tryEmit(msg)
+        }
+    }
+
+    fun recordCenteringDeletionAudit(deletedCount: Int) {
+        viewModelScope.launch {
+            repository.recordCenteringDeletionAudit(deletedCount)
+        }
+    }
+
+    // ---------- Version 03: Verification Integrity & Safe Repair ----------
+    fun runIntegrityCheck(language: AppLanguage, notify: Boolean = true) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.Default) { repository.runAndLogVerification() }
+            _verificationResult.value = res
+            if (notify) {
+                val msg = if (res.isValid) {
+                    if (language == AppLanguage.BANGLA) "হিসাব যাচাই সম্পন্ন — কোনো অমিল নেই।"
+                    else "Verification passed — all totals match."
+                } else {
+                    if (language == AppLanguage.BANGLA) "হিসাব যাচাইয়ে ${res.discrepancies.size} টি অমিল পাওয়া গেছে।"
+                    else "Verification found ${res.discrepancies.size} discrepancy(ies)."
+                }
+                _messages.tryEmit(msg)
+            }
+        }
+    }
+
+    fun repairCalculations(language: AppLanguage) {
+        viewModelScope.launch {
+            val (repaired, res) = withContext(Dispatchers.Default) {
+                repository.recalculateAndRepairEntries()
+            }
+            _verificationResult.value = res
+            val msg = if (language == AppLanguage.BANGLA) {
+                "$repaired টি এন্ট্রির ব্যাগ হিসাব পুনরায় যাচাই ও ঠিক করা হয়েছে।"
+            } else {
+                "Verified & repaired $repaired entry bag breakdown(s)."
+            }
+            _messages.tryEmit(msg)
+        }
+    }
+
+    // ---------- Version 03: Built-in Offline AI Assistant "জয় (JOY)" ----------
+    fun sendJoyQuestion(
+        question: String,
+        language: AppLanguage,
+        centeringSessions: List<SessionWithProblems> = emptyList()
+    ) {
+        val trimmed = question.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            _isJoyThinking.value = true
+            try {
+                val now = System.currentTimeMillis()
+                val entriesSnapshot = entries.value
+                val messagesSnapshot = joyMessages.value
+                val lastCtx = messagesSnapshot.lastOrNull { !it.isUser && it.contextJson.isNotBlank() }
+                    ?.let { JoyAssistantEngine.JoyQueryContext.fromJson(it.contextJson) }
+                    ?: JoyAssistantEngine.JoyQueryContext()
+
+                val userMsg = JoyMessageEntity(
+                    id = UUID.randomUUID().toString(),
+                    isUser = true,
+                    text = trimmed,
+                    timestampMs = now
+                )
+                repository.saveJoyMessage(userMsg)
+
+                val response = withContext(Dispatchers.Default) {
+                    JoyAssistantEngine.answer(
+                        question = trimmed,
+                        entries = entriesSnapshot,
+                        centeringSessions = centeringSessions,
+                        language = language,
+                        priorContext = lastCtx,
+                        nowMs = now
+                    )
+                }
+                _lastJoyFilter.value = response.reportFilter
+                val botMsg = JoyMessageEntity(
+                    id = UUID.randomUUID().toString(),
+                    isUser = false,
+                    text = response.text,
+                    timestampMs = now + 1L,
+                    contextJson = response.updatedContext.toJson(),
+                    reportFilterLabel = response.reportFilter?.label.orEmpty(),
+                    hasReportShortcut = response.hasReportShortcut,
+                    isVerified = response.isVerified
+                )
+                repository.saveJoyMessage(botMsg)
+            } finally {
+                _isJoyThinking.value = false
+            }
+        }
+    }
+
+    fun clearJoyConversation() {
+        viewModelScope.launch {
+            repository.clearJoyConversation()
+            _lastJoyFilter.value = null
+        }
+    }
+
+    fun clearLastJoyFilter() {
+        _lastJoyFilter.value = null
     }
 
     // ---------- Counts / Lots / Colors / Combinations / Profiles ----------
@@ -293,7 +457,11 @@ class ProductionViewModel(application: Application) : AndroidViewModel(applicati
             subtitle = "$filterTitle • ${filteredEntries.size} entry(ies)"
         )
         previewJob = viewModelScope.launch {
-            runCatching { ProductionReportImageGenerator.generateBitmap(filteredEntries, filterTitle) }
+            runCatching {
+                withContext(Dispatchers.Default) {
+                    ProductionReportImageGenerator.generateBitmap(filteredEntries, filterTitle)
+                }
+            }
                 .onSuccess { bmp ->
                     _previewState.value = BitmapPreviewState(
                         isGenerating = false,
@@ -342,5 +510,12 @@ class ProductionViewModel(application: Application) : AndroidViewModel(applicati
                 .onSuccess { _messages.tryEmit(it) }
                 .onFailure { _messages.tryEmit("Restore failed: ${it.localizedMessage ?: "Invalid JSON file"}") }
         }
+    }
+
+    override fun onCleared() {
+        previewJob?.cancel()
+        previewJob = null
+        _previewState.value = BitmapPreviewState()
+        super.onCleared()
     }
 }

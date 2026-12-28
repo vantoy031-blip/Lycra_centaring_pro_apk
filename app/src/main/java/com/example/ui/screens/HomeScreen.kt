@@ -403,7 +403,7 @@ fun HomeScreen(
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IndModuleTile(s.navLibrary, "${productionProfiles.size} • ${s.tileLibrarySub}", Icons.Default.Palette, IndAmberDark, { onNavigate(AppScreen.Library(0)) }, Modifier.weight(1f).testTag("home_library_tile"))
-                    IndModuleTile(s.navProdReports, s.tileProdReportsSub, Icons.Default.BarChart, IndNavy, { onNavigate(AppScreen.ProductionReports) }, Modifier.weight(1f).testTag("home_prod_reports_tile"))
+                    IndModuleTile(s.navProdReports, s.tileProdReportsSub, Icons.Default.BarChart, IndNavy, { onNavigate(AppScreen.ProductionReports()) }, Modifier.weight(1f).testTag("home_prod_reports_tile"))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IndModuleTile(s.navCenteringReports, "${sessions.size} • ${s.tileCenteringReportsSub}", Icons.Default.Assessment, IndRed, { onNavigate(AppScreen.Reports()) }, Modifier.weight(1f).testTag("home_reports_tile"))

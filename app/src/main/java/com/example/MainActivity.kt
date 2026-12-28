@@ -9,6 +9,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -36,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
@@ -43,6 +47,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
@@ -73,6 +78,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.AppStrings
 import com.example.domain.LocalAppStrings
 import com.example.domain.stringsFor
+import com.example.performance.AdaptivePerformanceMonitor
+import com.example.performance.EffectivePerformanceTier
+import com.example.performance.LocalPerformanceTier
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.ProductionViewModel
@@ -84,6 +92,7 @@ import com.example.ui.screens.ConeToBagScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InspectionScreen
+import com.example.ui.screens.JoyScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.ProductionHistoryScreen
 import com.example.ui.screens.ProductionReportsScreen
@@ -102,21 +111,49 @@ import com.example.ui.theme.LycraCenteringTheme
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val productionViewModel: ProductionViewModel by viewModels()
+    private lateinit var performanceMonitor: AdaptivePerformanceMonitor
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        performanceMonitor = AdaptivePerformanceMonitor(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         setContent {
+            val effectiveTier by performanceMonitor.effectiveTier.collectAsStateWithLifecycle()
+            val displayRefreshHz by performanceMonitor.displayRefreshHz.collectAsStateWithLifecycle()
+            val observedFps by performanceMonitor.observedFps.collectAsStateWithLifecycle()
+
+            LaunchedEffect(effectiveTier) {
+                performanceMonitor.applyPreferredRefreshRate(this@MainActivity, effectiveTier)
+            }
+
             LycraCenteringTheme {
                 LycraCenteringApp(
                     viewModel = viewModel,
-                    productionViewModel = productionViewModel
+                    productionViewModel = productionViewModel,
+                    performanceMonitor = performanceMonitor,
+                    effectiveTier = effectiveTier,
+                    displayRefreshHz = displayRefreshHz,
+                    observedFps = observedFps
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::performanceMonitor.isInitialized) {
+            performanceMonitor.start()
+        }
+    }
+
+    override fun onPause() {
+        if (::performanceMonitor.isInitialized) {
+            performanceMonitor.stop()
+        }
+        super.onPause()
     }
 }
 
@@ -131,12 +168,18 @@ private data class TopNavItem(
 private val bottomNavItems = listOf(
     TopNavItem(AppScreen.Home, { it.navHome }, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
     TopNavItem(AppScreen.ConeToBag, { it.navConeToBag }, Icons.Filled.Calculate, Icons.Outlined.Calculate, "nav_cone_to_bag"),
-    TopNavItem(AppScreen.Library(), { it.navLibrary }, Icons.Filled.Palette, Icons.Outlined.Palette, "nav_library"),
-    TopNavItem(AppScreen.ProductionReports, { it.navReportsShort }, Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_reports"),
+    TopNavItem(AppScreen.Joy, { it.v3.navJoyShort }, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_joy"),
+    TopNavItem(AppScreen.ProductionReports(), { it.navReportsShort }, Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_reports"),
     TopNavItem(AppScreen.ProductionHistory, { it.navHistoryShort }, Icons.Filled.History, Icons.Outlined.History, "nav_history")
 )
 
-private val railNavItems = bottomNavItems + listOf(
+private val railNavItems = listOf(
+    TopNavItem(AppScreen.Home, { it.navHome }, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
+    TopNavItem(AppScreen.ConeToBag, { it.navConeToBag }, Icons.Filled.Calculate, Icons.Outlined.Calculate, "nav_cone_to_bag"),
+    TopNavItem(AppScreen.Library(), { it.navLibrary }, Icons.Filled.Palette, Icons.Outlined.Palette, "nav_library"),
+    TopNavItem(AppScreen.Joy, { it.v3.navJoyShort }, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_joy"),
+    TopNavItem(AppScreen.ProductionReports(), { it.navReportsShort }, Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_reports"),
+    TopNavItem(AppScreen.ProductionHistory, { it.navHistoryShort }, Icons.Filled.History, Icons.Outlined.History, "nav_history"),
     TopNavItem(AppScreen.Settings, { it.navSettings }, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings"),
     TopNavItem(AppScreen.About, { it.navAbout }, Icons.Filled.Info, Icons.Outlined.Info, "nav_about")
 )
@@ -144,7 +187,11 @@ private val railNavItems = bottomNavItems + listOf(
 @Composable
 private fun LycraCenteringApp(
     viewModel: MainViewModel,
-    productionViewModel: ProductionViewModel
+    productionViewModel: ProductionViewModel,
+    performanceMonitor: AdaptivePerformanceMonitor,
+    effectiveTier: EffectivePerformanceTier,
+    displayRefreshHz: Float,
+    observedFps: Int
 ) {
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
     val allSessions by viewModel.allSessions.collectAsStateWithLifecycle()
@@ -169,10 +216,16 @@ private fun LycraCenteringApp(
     val coneInput by productionViewModel.coneInput.collectAsStateWithLifecycle()
     val entryNotes by productionViewModel.entryNotes.collectAsStateWithLifecycle()
     val prodPreview by productionViewModel.previewState.collectAsStateWithLifecycle()
+    val verificationResult by productionViewModel.verificationResult.collectAsStateWithLifecycle()
+    val joyMessages by productionViewModel.joyMessages.collectAsStateWithLifecycle()
+    val isJoyThinking by productionViewModel.isJoyThinking.collectAsStateWithLifecycle()
 
     val appStrings = remember(settings.language) { stringsFor(settings.language) }
     val snackbarHostState = remember { SnackbarHostState() }
 
+    LaunchedEffect(settings.performanceMode) {
+        performanceMonitor.setMode(settings.performanceMode)
+    }
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message -> snackbarHostState.showSnackbar(message) }
     }
@@ -180,7 +233,10 @@ private fun LycraCenteringApp(
         productionViewModel.messages.collect { message -> snackbarHostState.showSnackbar(message) }
     }
 
-    CompositionLocalProvider(LocalAppStrings provides appStrings) {
+    CompositionLocalProvider(
+        LocalAppStrings provides appStrings,
+        LocalPerformanceTier provides effectiveTier
+    ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (currentScreen !is AppScreen.Home && currentScreen !is AppScreen.Inspect && !introVisible) {
                 BackHandler { viewModel.navigateTo(AppScreen.Home) }
@@ -224,7 +280,16 @@ private fun LycraCenteringApp(
                     val screenContent: @Composable (Modifier) -> Unit = { contentModifier ->
                         AnimatedContent(
                             targetState = currentScreen,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            transitionSpec = {
+                                when (effectiveTier) {
+                                    EffectivePerformanceTier.POWER_SAVING ->
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    EffectivePerformanceTier.BALANCED ->
+                                        fadeIn(tween(110)) togetherWith fadeOut(tween(90))
+                                    EffectivePerformanceTier.HIGH ->
+                                        fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                                }
+                            },
                             modifier = contentModifier,
                             label = "screen_switch"
                         ) { screen ->
@@ -297,6 +362,11 @@ private fun LycraCenteringApp(
                                         onViewReport = { id -> viewModel.navigateTo(AppScreen.Reports(initialSessionId = id)) },
                                         onGenerateImage = viewModel::generateReportImage,
                                         onDeleteSession = viewModel::deleteSession,
+                                        onDeleteAllSessions = {
+                                            viewModel.deleteAllCenteringSessions { deletedCount ->
+                                                productionViewModel.recordCenteringDeletionAudit(deletedCount)
+                                            }
+                                        },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -315,6 +385,11 @@ private fun LycraCenteringApp(
                                         nextRedoOp = nextRedoOp,
                                         onEditEntry = productionViewModel::updateEntry,
                                         onDeleteEntry = productionViewModel::deleteEntry,
+                                        onDeleteAll = { productionViewModel.deleteAllProductionEntries(settings.language) },
+                                        onDeleteFiltered = { ids, desc ->
+                                            productionViewModel.deleteFilteredProductionEntries(ids, desc, settings.language)
+                                        },
+                                        onOpenBackupSettings = { viewModel.navigateTo(AppScreen.Settings) },
                                         onUndo = productionViewModel::undo,
                                         onRedo = productionViewModel::redo,
                                         modifier = Modifier.weight(1f)
@@ -327,7 +402,7 @@ private fun LycraCenteringApp(
                                         secondLabel = appStrings.navProdReports,
                                         firstSelected = true,
                                         onSelectFirst = { viewModel.navigateTo(AppScreen.Reports()) },
-                                        onSelectSecond = { viewModel.navigateTo(AppScreen.ProductionReports) }
+                                        onSelectSecond = { viewModel.navigateTo(AppScreen.ProductionReports()) }
                                     )
                                     ReportsScreen(
                                         sessions = allSessions,
@@ -339,6 +414,15 @@ private fun LycraCenteringApp(
                                         onUpdateNotes = viewModel::updateSessionNotes,
                                         onGenerateReportImage = viewModel::generateReportImage,
                                         onDeleteSession = viewModel::deleteSession,
+                                        initialTab = screen.initialTab,
+                                        initialAnalysisType = screen.initialAnalysisType,
+                                        initialMachineFilter = screen.initialMachineFilter,
+                                        initialSideFilter = screen.initialSideFilter,
+                                        initialStartDate = screen.initialStartDate,
+                                        initialEndDate = screen.initialEndDate,
+                                        onExportAnalysisImage = viewModel::generateAnalysisReportImage,
+                                        onExportAnalysisPdf = viewModel::shareAnalysisPdf,
+                                        onExportAnalysisExcel = viewModel::shareAnalysisExcel,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -349,10 +433,19 @@ private fun LycraCenteringApp(
                                         secondLabel = appStrings.navProdReports,
                                         firstSelected = false,
                                         onSelectFirst = { viewModel.navigateTo(AppScreen.Reports()) },
-                                        onSelectSecond = { viewModel.navigateTo(AppScreen.ProductionReports) }
+                                        onSelectSecond = { viewModel.navigateTo(AppScreen.ProductionReports()) }
                                     )
                                     ProductionReportsScreen(
                                         entries = productionEntries,
+                                        verificationResult = verificationResult,
+                                        initialCount = screen.initialCount,
+                                        initialLot = screen.initialLot,
+                                        initialColorKey = screen.initialColorKey,
+                                        initialStartDate = screen.initialStartDate,
+                                        initialEndDate = screen.initialEndDate,
+                                        initialTab = screen.initialTab,
+                                        onVerifyNow = { productionViewModel.runIntegrityCheck(settings.language) },
+                                        onRepairCalculations = { productionViewModel.repairCalculations(settings.language) },
                                         onExportExcel = productionViewModel::exportExcelToUri,
                                         onShareExcel = productionViewModel::shareExcel,
                                         onExportPdf = productionViewModel::exportPdfToUri,
@@ -361,6 +454,43 @@ private fun LycraCenteringApp(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
+
+                                is AppScreen.Joy -> JoyScreen(
+                                    messages = joyMessages,
+                                    isThinking = isJoyThinking,
+                                    onSendQuestion = { q ->
+                                        productionViewModel.sendJoyQuestion(q, settings.language, allSessions)
+                                    },
+                                    onClearConversation = productionViewModel::clearJoyConversation,
+                                    onOpenReport = { filter ->
+                                        if (filter.domain == com.example.domain.JoyAssistantEngine.Domain.CENTERING ||
+                                            filter.domain == com.example.domain.JoyAssistantEngine.Domain.COMBINED
+                                        ) {
+                                            viewModel.navigateTo(
+                                                AppScreen.Reports(
+                                                    initialTab = 1,
+                                                    initialAnalysisType = filter.centeringReportType
+                                                        ?: com.example.domain.CenteringAnalysisEngine.CenteringReportType.MACHINE_COMPARISON,
+                                                    initialMachineFilter = filter.machineFilter,
+                                                    initialSideFilter = filter.sideFilter,
+                                                    initialStartDate = filter.startDate,
+                                                    initialEndDate = filter.endDate
+                                                )
+                                            )
+                                        } else {
+                                            viewModel.navigateTo(
+                                                AppScreen.ProductionReports(
+                                                    initialCount = filter.count,
+                                                    initialLot = filter.lot,
+                                                    initialColorKey = filter.colorIdentityKey,
+                                                    initialStartDate = filter.startDate,
+                                                    initialEndDate = filter.endDate,
+                                                    initialTab = 0
+                                                )
+                                            )
+                                        }
+                                    }
+                                )
 
                                 is AppScreen.Settings -> SettingsScreen(
                                     settings = settings,
@@ -379,7 +509,11 @@ private fun LycraCenteringApp(
                                     onTestVibration = { viewModel.feedbackEngine.testVibration() },
                                     onBuildBackupJson = productionViewModel::buildBackupJson,
                                     onImportBackupJson = productionViewModel::importBackupJson,
-                                    onMessage = viewModel::emitMessage
+                                    onMessage = viewModel::emitMessage,
+                                    displayRefreshHz = displayRefreshHz,
+                                    effectiveTier = effectiveTier,
+                                    observedFps = observedFps,
+                                    onChangePerformanceMode = viewModel::setPerformanceMode
                                 )
 
                                 is AppScreen.About -> AboutScreen()
@@ -645,6 +779,7 @@ private fun isRouteMatch(current: AppScreen, target: AppScreen): Boolean = when 
     is AppScreen.Home -> current is AppScreen.Home
     is AppScreen.ConeToBag -> current is AppScreen.ConeToBag
     is AppScreen.Library -> current is AppScreen.Library
+    is AppScreen.Joy -> current is AppScreen.Joy
     is AppScreen.ProductionHistory, is AppScreen.History ->
         current is AppScreen.ProductionHistory || current is AppScreen.History
     is AppScreen.ProductionReports, is AppScreen.Reports ->

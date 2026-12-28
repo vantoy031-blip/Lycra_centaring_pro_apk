@@ -121,6 +121,34 @@ interface ProductionDao {
     @Query("DELETE FROM production_entries WHERE id = :id")
     suspend fun deleteEntryById(id: String)
 
+    @Query("DELETE FROM production_entries")
+    suspend fun deleteAllEntriesRaw(): Int
+
+    @Query("DELETE FROM production_entries WHERE id IN (:ids)")
+    suspend fun deleteEntriesByIdsRaw(ids: List<String>): Int
+
+    @Query("DELETE FROM undo_redo_ops WHERE entityType = 'ENTRY'")
+    suspend fun clearEntryUndoOps()
+
+    @Transaction
+    suspend fun deleteAllProductionEntriesOnly(): Int {
+        val count = deleteAllEntriesRaw()
+        clearEntryUndoOps()
+        return count
+    }
+
+    @Transaction
+    suspend fun deleteProductionEntriesBatch(ids: List<String>): Int {
+        if (ids.isEmpty()) return 0
+        var total = 0
+        // Chunk by 400 to stay safely within SQLite variable binding limit
+        ids.chunked(400).forEach { chunk ->
+            total += deleteEntriesByIdsRaw(chunk)
+        }
+        clearEntryUndoOps()
+        return total
+    }
+
     // ----- Persistent Undo / Redo Log -----
     @Query("SELECT * FROM undo_redo_ops ORDER BY sequence DESC LIMIT 1")
     fun observeLatestOp(): Flow<OperationLogEntity?>

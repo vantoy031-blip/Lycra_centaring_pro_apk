@@ -16,6 +16,7 @@ import com.example.domain.ColorSpec
 import com.example.domain.ConeBagMath
 import com.example.domain.ConeColorItem
 import com.example.domain.DateTimeUtil
+import com.example.domain.ProductionCalculationEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -68,7 +69,7 @@ object ProductionPdfGenerator {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/pdf"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Lycra Centering Pro v02 — Production Report ($filterTitle)")
+                putExtra(Intent.EXTRA_SUBJECT, "Lycra Centering Pro v03 — Bag-wise Production Report ($filterTitle)")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(intent, "Share Production PDF Report").apply {
@@ -122,9 +123,9 @@ object ProductionPdfGenerator {
             body.textSize = 7.2f
             body.color = cSlate
             body.textAlign = Paint.Align.LEFT
-            canvas.drawText("Developed by Inaya's Home Software  •  Lycra Centering Pro v02", MARGIN, PAGE_H - 18f, body)
+            canvas.drawText("Developed by Inaya's Home Software  •  Lycra Centering Pro v03", MARGIN, PAGE_H - 18f, body)
             body.textAlign = Paint.Align.RIGHT
-            canvas.drawText("Page $pageNum  •  24 Cones = 1 Bag", PAGE_W - MARGIN, PAGE_H - 18f, body)
+            canvas.drawText("Page $pageNum  •  24 Cones = 1 Bag (Strict Group Rule)", PAGE_W - MARGIN, PAGE_H - 18f, body)
             body.textAlign = Paint.Align.LEFT
         }
 
@@ -146,20 +147,20 @@ object ProductionPdfGenerator {
                 bold.textSize = 15f
                 bold.color = cBlue
                 bold.textAlign = Paint.Align.LEFT
-                canvas.drawText("LYCRA CENTERING PRO — VERSION 02", MARGIN + 12f, MARGIN + 22f, bold)
+                canvas.drawText("LYCRA CENTERING PRO — VERSION 03", MARGIN + 12f, MARGIN + 22f, bold)
 
                 bold.textSize = 9.5f
                 bold.color = cInk
-                canvas.drawText("CONE PRODUCTION & BAG CALCULATION REPORT", MARGIN + 12f, MARGIN + 37f, bold)
+                canvas.drawText("BAG-WISE PRODUCTION & CALCULATION REPORT", MARGIN + 12f, MARGIN + 37f, bold)
 
-                body.textSize = 7.6f
+                body.textSize = 7.4f
                 body.color = cSlate
-                canvas.drawText("Filter: $filterTitle   •   Generated: ${DateTimeUtil.formatDateTime(System.currentTimeMillis())}   •   Rule: ${ConeBagMath.CONES_PER_BAG} cones = 1 bag", MARGIN + 12f, MARGIN + 50f, body)
+                canvas.drawText("Filter: $filterTitle   •   Generated: ${DateTimeUtil.formatDateTime(System.currentTimeMillis())}   •   Strict Count + Lot + Color Grouping", MARGIN + 12f, MARGIN + 50f, body)
                 y = MARGIN + 70f
             } else {
                 bold.textSize = 9f
                 bold.color = cBlue
-                canvas.drawText("LYCRA CENTERING PRO v02  •  Production Report ($filterTitle) — Cont.", MARGIN, MARGIN + 12f, bold)
+                canvas.drawText("LYCRA CENTERING PRO v03  •  Bag-wise Production Report ($filterTitle) — Cont.", MARGIN, MARGIN + 12f, bold)
                 stroke.color = cLine
                 canvas.drawLine(MARGIN, MARGIN + 18f, PAGE_W - MARGIN, MARGIN + 18f, stroke)
                 y = MARGIN + 28f
@@ -193,10 +194,11 @@ object ProductionPdfGenerator {
             canvas.drawRect(rect, stroke)
         }
 
-        val overall = ProductionSummaryHelper.overall(entries)
+        val bagWise = ProductionCalculationEngine.aggregateProductionGroups(entries)
+        val grand = ProductionCalculationEngine.calculateGrandTotals(bagWise)
         startPage(firstPage = true)
 
-        // Grand Total comparison KPIs (A vs B)
+        // Grand Total Strict KPIs
         val boxGap = 8f
         val boxW = (CONTENT_W - boxGap * 2) / 3f
         fun drawKpiBox(x: Float, title: String, value: String, sub: String, bg: Int, fg: Int) {
@@ -216,10 +218,81 @@ object ProductionPdfGenerator {
             body.color = cSlate
             canvas.drawText(sub, x + 8f, y + 42f, body)
         }
-        drawKpiBox(MARGIN, "TOTAL CONES (${overall.entryCount} ENTRIES)", "${overall.totalCones}", "Universal 24 cones = 1 bag", cAlt, cInk)
-        drawKpiBox(MARGIN + boxW + boxGap, "A. SUM OF INDIVIDUAL BAGS", "${overall.sumOfIndividualBags} Bags", "+ ${overall.sumOfIndividualRemaining} rem. cones summed", cBlueTint, cBlue)
-        drawKpiBox(MARGIN + (boxW + boxGap) * 2, "B. COMBINED TOTAL CONE BAGS", "${overall.combinedCompleteBags} Bags", "+ ${overall.combinedRemainingCones} rem. cones combined", cAmberBg, cAmber)
+        drawKpiBox(MARGIN, "TOTAL CONES (${grand.groupCount} GROUPS)", "${grand.totalCones}", "${grand.entryCount} verified entry(ies)", cAlt, cInk)
+        drawKpiBox(MARGIN + boxW + boxGap, "FULL BAGS (STRICT SUM)", "${grand.totalFullBags} Bags", "Sum of each separate group", cBlueTint, cBlue)
+        drawKpiBox(MARGIN + (boxW + boxGap) * 2, "REMAINING CONES", "${grand.totalRemainingCones} Cones", "Never cross-group pooled", cAmberBg, cAmber)
         y += 60f
+
+        // Bag-wise Production Report Table
+        if (bagWise.isNotEmpty()) {
+            ensureSpace(56f)
+            bold.textSize = 8.5f
+            bold.color = cBlue
+            canvas.drawText("BAG-WISE PRODUCTION REPORT (${bagWise.size} STRICT GROUPS)", MARGIN, y + 10f, bold)
+            y += 14f
+
+            val bwX = floatArrayOf(MARGIN, MARGIN + 24f, MARGIN + 72f, MARGIN + 122f, MARGIN + 280f, MARGIN + 324f, MARGIN + 368f, MARGIN + 412f, MARGIN + 458f)
+            fun drawBagWiseHeader() {
+                fill.color = "#0F172A".toColorInt()
+                canvas.drawRect(MARGIN, y, PAGE_W - MARGIN, y + 17f, fill)
+                bold.textSize = 6.4f
+                bold.color = Color.WHITE
+                canvas.drawText("#", bwX[0] + 4f, y + 11.5f, bold)
+                canvas.drawText("COUNT", bwX[1] + 2f, y + 11.5f, bold)
+                canvas.drawText("LOT", bwX[2] + 2f, y + 11.5f, bold)
+                canvas.drawText("COLOR COMBINATION", bwX[3] + 2f, y + 11.5f, bold)
+                canvas.drawText("CONES", bwX[4] + 2f, y + 11.5f, bold)
+                canvas.drawText("BAGS", bwX[5] + 2f, y + 11.5f, bold)
+                canvas.drawText("REM", bwX[6] + 2f, y + 11.5f, bold)
+                canvas.drawText("DATE RANGE", bwX[7] + 2f, y + 11.5f, bold)
+                y += 17f
+            }
+            drawBagWiseHeader()
+            bagWise.forEachIndexed { idx, g ->
+                if (y + 19f > PAGE_H - 42f) {
+                    startPage(firstPage = false)
+                    drawBagWiseHeader()
+                }
+                if (idx % 2 == 1) {
+                    fill.color = cAlt
+                    canvas.drawRect(MARGIN, y, PAGE_W - MARGIN, y + 18f, fill)
+                }
+                stroke.color = "#E2E8F0".toColorInt()
+                canvas.drawLine(MARGIN, y + 18f, PAGE_W - MARGIN, y + 18f, stroke)
+                drawEqualSplitSwatch(g.colors, RectF(bwX[3] + 2f, y + 3f, bwX[3] + 32f, y + 15f))
+                body.textSize = 6.8f
+                body.color = cInk
+                canvas.drawText("${g.serialNumber}", bwX[0] + 4f, y + 12f, body)
+                canvas.drawText(g.countLabel.take(9), bwX[1] + 2f, y + 12f, body)
+                canvas.drawText(g.lotLabel.take(9), bwX[2] + 2f, y + 12f, body)
+                canvas.drawText(g.colorDisplay.take(26), bwX[3] + 36f, y + 12f, body)
+                mono.textSize = 7f
+                mono.color = cInk
+                canvas.drawText("${g.totalCones}", bwX[4] + 2f, y + 12f, mono)
+                mono.color = cBlue
+                canvas.drawText("${g.fullBags}", bwX[5] + 2f, y + 12f, mono)
+                mono.color = cAmber
+                canvas.drawText("${g.remainingCones}", bwX[6] + 2f, y + 12f, mono)
+                body.color = cSlate
+                body.textSize = 6f
+                canvas.drawText(g.dateRangeDisplay.take(23), bwX[7] + 2f, y + 12f, body)
+                y += 18f
+            }
+            // Grand total footer bar
+            fill.color = cAmberBg
+            canvas.drawRect(MARGIN, y, PAGE_W - MARGIN, y + 18f, fill)
+            bold.textSize = 6.8f
+            bold.color = cAmber
+            canvas.drawText("GRAND TOTAL (${grand.groupCount} groups)", MARGIN + 4f, y + 12f, bold)
+            mono.textSize = 7f
+            mono.color = cInk
+            canvas.drawText("${grand.totalCones}", bwX[4] + 2f, y + 12f, mono)
+            mono.color = cBlue
+            canvas.drawText("${grand.totalFullBags}", bwX[5] + 2f, y + 12f, mono)
+            mono.color = cAmber
+            canvas.drawText("${grand.totalRemainingCones}", bwX[6] + 2f, y + 12f, mono)
+            y += 30f
+        }
 
         // Table Header for Entries
         val colX = floatArrayOf(MARGIN, MARGIN + 26f, MARGIN + 80f, MARGIN + 136f, MARGIN + 292f, MARGIN + 340f, MARGIN + 382f, MARGIN + 426f, MARGIN + 484f)
@@ -306,10 +379,11 @@ object ProductionPdfGenerator {
             bold.textSize = 6.6f
             bold.color = Color.WHITE
             canvas.drawText(colLabel, MARGIN + 6f, y + 11f, bold)
-            canvas.drawText("ENTRIES", MARGIN + 205f, y + 11f, bold)
-            canvas.drawText("TOTAL CONES", MARGIN + 255f, y + 11f, bold)
-            canvas.drawText("A. INDIV BAGS", MARGIN + 330f, y + 11f, bold)
-            canvas.drawText("B. COMBINED BAGS", MARGIN + 420f, y + 11f, bold)
+            canvas.drawText("GROUPS", MARGIN + 205f, y + 11f, bold)
+            canvas.drawText("ENTRIES", MARGIN + 255f, y + 11f, bold)
+            canvas.drawText("TOTAL CONES", MARGIN + 308f, y + 11f, bold)
+            canvas.drawText("FULL BAGS", MARGIN + 382f, y + 11f, bold)
+            canvas.drawText("REMAINING", MARGIN + 454f, y + 11f, bold)
             y += 16f
 
             items.forEachIndexed { idx, g ->
@@ -329,13 +403,15 @@ object ProductionPdfGenerator {
                 body.color = cInk
                 canvas.drawText(g.label.take(30), labelX, y + 11.5f, body)
                 mono.textSize = 7f
+                mono.color = cSlate
+                canvas.drawText("${g.groupCount}", MARGIN + 205f, y + 11.5f, mono)
                 mono.color = cInk
-                canvas.drawText("${g.totals.entryCount}", MARGIN + 205f, y + 11.5f, mono)
-                canvas.drawText("${g.totals.totalCones}", MARGIN + 255f, y + 11.5f, mono)
+                canvas.drawText("${g.totals.entryCount}", MARGIN + 255f, y + 11.5f, mono)
+                canvas.drawText("${g.totals.totalCones}", MARGIN + 308f, y + 11.5f, mono)
                 mono.color = cBlue
-                canvas.drawText("${g.totals.sumOfIndividualBags} (+${g.totals.sumOfIndividualRemaining})", MARGIN + 330f, y + 11.5f, mono)
+                canvas.drawText("${g.totals.combinedCompleteBags}", MARGIN + 382f, y + 11.5f, mono)
                 mono.color = cAmber
-                canvas.drawText("${g.totals.combinedCompleteBags} (+${g.totals.combinedRemainingCones})", MARGIN + 420f, y + 11.5f, mono)
+                canvas.drawText("${g.totals.combinedRemainingCones}", MARGIN + 454f, y + 11.5f, mono)
                 y += 17f
             }
             y += 12f

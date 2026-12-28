@@ -122,7 +122,7 @@ fun CenterMachineDivider(modifier: Modifier = Modifier) {
 }
 
 /**
- * Symmetric 528-spindle visual diagram preview: 12 cols × 22 rows = exact 264 per side.
+ * 528-spindle visual diagram preview: 12 cols × 23 rows accommodates Side A (262) & Side B (266).
  */
 @Composable
 fun MiniSpindleMapCanvas(
@@ -132,7 +132,7 @@ fun MiniSpindleMapCanvas(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(114.dp)
+            .height(118.dp)
             .background(ClassicKeybed, industrialBoxShape(1.dp))
             .border(1.dp, ClassicHairline, industrialBoxShape(1.dp))
             .padding(6.dp)
@@ -140,7 +140,7 @@ fun MiniSpindleMapCanvas(
         val centerGap = 14f
         val halfWidth = (size.width - centerGap) / 2f
         val cols = 12
-        val rows = 22
+        val rows = 23
         val gap = 1.8f
         val cellW = (halfWidth - gap * (cols - 1)) / cols
         val cellH = (size.height - gap * (rows - 1)) / rows
@@ -157,7 +157,7 @@ fun MiniSpindleMapCanvas(
             size = Size(2f, size.height)
         )
 
-        // Side A (1..264)
+        // Side A (1..262)
         for (i in 0 until SpindleSpec.SIDE_A_TOTAL) {
             val sp = SpindleSpec.SIDE_A_START + i
             val r = i / cols
@@ -171,7 +171,7 @@ fun MiniSpindleMapCanvas(
             )
         }
 
-        // Side B (265..528)
+        // Side B (263..528)
         val bStartX = halfWidth + centerGap
         for (i in 0 until SpindleSpec.SIDE_B_TOTAL) {
             val sp = SpindleSpec.SIDE_B_START + i

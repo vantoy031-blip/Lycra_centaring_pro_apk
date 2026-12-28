@@ -8,6 +8,7 @@ import com.example.data.local.ProductionEntryEntity
 import com.example.domain.ColorSpec
 import com.example.domain.ConeBagMath
 import com.example.domain.DateTimeUtil
+import com.example.domain.ProductionCalculationEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -58,7 +59,7 @@ object ProductionExcelExporter {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Lycra Centering Pro v02 — Production Report ($filterTitle)")
+                putExtra(Intent.EXTRA_SUBJECT, "Lycra Centering Pro v03 — Bag-wise Production Report ($filterTitle)")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(intent, "Share Production Excel Report").apply {
@@ -94,6 +95,8 @@ object ProductionExcelExporter {
         entries: List<ProductionEntryEntity>,
         filterTitle: String
     ): String {
+        val bagWise = ProductionCalculationEngine.aggregateProductionGroups(entries)
+        val grandTotals = ProductionCalculationEngine.calculateGrandTotals(bagWise)
         val overall = ProductionSummaryHelper.overall(entries)
         val byCount = ProductionSummaryHelper.byCount(entries)
         val byLot = ProductionSummaryHelper.byLot(entries)
@@ -128,24 +131,70 @@ object ProductionExcelExporter {
         }
 
         // Title block
-        appendRow(listOf(XCell.Str("LYCRA CENTERING PRO — VERSION 02  |  CONE PRODUCTION REPORT", STYLE_TITLE)))
-        appendRow(listOf(XCell.Str("Filter: $filterTitle  |  Generated: ${DateTimeUtil.formatDateTime(System.currentTimeMillis())}  |  Rule: ${ConeBagMath.CONES_PER_BAG} Cones = 1 Complete Bag", STYLE_SUBTITLE)))
-        appendRow(listOf(XCell.Str("Developer: Inaya's Home Software  |  Offline Local Production Ledger", STYLE_SUBTITLE)))
+        appendRow(listOf(XCell.Str("LYCRA CENTERING PRO — VERSION 03  |  BAG-WISE PRODUCTION REPORT", STYLE_TITLE)))
+        appendRow(listOf(XCell.Str("Filter: $filterTitle  |  Generated: ${DateTimeUtil.formatDateTime(System.currentTimeMillis())}  |  Rule: ${ConeBagMath.CONES_PER_BAG} Cones = 1 Full Bag (Strict Count + Lot + Color Grouping)", STYLE_SUBTITLE)))
+        appendRow(listOf(XCell.Str("Developer: Inaya's Home Software  |  Accurate Production. Smart Calculation. Intelligent Assistance.", STYLE_SUBTITLE)))
         rowNum++ // blank row
 
-        // Grand Total comparison block (A vs B)
-        appendRow(listOf(XCell.Str("GRAND TOTAL SUMMARY", STYLE_SECTION)))
+        // Grand Total Summary (Strict Physical Group Totals)
+        appendRow(listOf(XCell.Str("GRAND TOTAL SUMMARY (STRICT SEPARATE GROUPS)", STYLE_SECTION)))
         appendRow(
             listOf(
                 XCell.Str("Metric", STYLE_HEADER),
                 XCell.Str("Value", STYLE_HEADER),
-                XCell.Str("Remaining / Notes", STYLE_HEADER)
+                XCell.Str("Notes", STYLE_HEADER)
             )
         )
-        appendRow(listOf(XCell.Str("Total Saved Entries", STYLE_CELL), XCell.Num(overall.entryCount.toLong(), STYLE_INT), XCell.Str("", STYLE_CELL)))
-        appendRow(listOf(XCell.Str("Combined Total Cones", STYLE_CELL), XCell.Num(overall.totalCones, STYLE_INT), XCell.Str("Universal rule: 24 cones = 1 bag", STYLE_CELL)))
-        appendRow(listOf(XCell.Str("A. Sum of Individual Entry Bags", STYLE_TOTAL_LBL), XCell.Num(overall.sumOfIndividualBags, STYLE_TOTAL_NUM), XCell.Str("${overall.sumOfIndividualRemaining} remaining cone(s) summed across entries", STYLE_TOTAL_LBL)))
-        appendRow(listOf(XCell.Str("B. Combined Total Cone Bags", STYLE_TOTAL_LBL), XCell.Num(overall.combinedCompleteBags, STYLE_TOTAL_NUM), XCell.Str("${overall.combinedRemainingCones} remaining cone(s) after combining all cones", STYLE_TOTAL_LBL)))
+        appendRow(listOf(XCell.Str("Total Separate Groups", STYLE_CELL), XCell.Num(grandTotals.groupCount.toLong(), STYLE_INT), XCell.Str("Same Count + Lot + Color Combination", STYLE_CELL)))
+        appendRow(listOf(XCell.Str("Total Source Entries", STYLE_CELL), XCell.Num(grandTotals.entryCount.toLong(), STYLE_INT), XCell.Str("Verified unique entries", STYLE_CELL)))
+        appendRow(listOf(XCell.Str("Total Cones", STYLE_TOTAL_LBL), XCell.Num(grandTotals.totalCones, STYLE_TOTAL_NUM), XCell.Str("Exact integer arithmetic", STYLE_TOTAL_LBL)))
+        appendRow(listOf(XCell.Str("Total Full Bags (Strict Sum)", STYLE_TOTAL_LBL), XCell.Num(grandTotals.totalFullBags, STYLE_TOTAL_NUM), XCell.Str("Sum of each separate group's full bags", STYLE_TOTAL_LBL)))
+        appendRow(listOf(XCell.Str("Total Remaining Cones", STYLE_TOTAL_LBL), XCell.Num(grandTotals.totalRemainingCones, STYLE_TOTAL_NUM), XCell.Str("Never pooled across different groups", STYLE_TOTAL_LBL)))
+        rowNum++
+
+        // Bag-wise Production Report Table
+        appendRow(listOf(XCell.Str("BAG-WISE PRODUCTION REPORT (COUNT + LOT + COLOR COMBINATION)", STYLE_SECTION)))
+        appendRow(
+            listOf(
+                XCell.Str("Serial", STYLE_HEADER),
+                XCell.Str("Count", STYLE_HEADER),
+                XCell.Str("Lot Number", STYLE_HEADER),
+                XCell.Str("Color Combination", STYLE_HEADER),
+                XCell.Str("Entries", STYLE_HEADER),
+                XCell.Str("Total Cones", STYLE_HEADER),
+                XCell.Str("Full Bags", STYLE_HEADER),
+                XCell.Str("Remaining", STYLE_HEADER),
+                XCell.Str("Date Range", STYLE_HEADER)
+            )
+        )
+        bagWise.forEach { g ->
+            appendRow(
+                listOf(
+                    XCell.Num(g.serialNumber.toLong(), STYLE_INT),
+                    XCell.Str(g.countLabel, STYLE_CELL),
+                    XCell.Str(g.lotLabel, STYLE_CELL),
+                    XCell.Str(g.colorDisplay, STYLE_CELL),
+                    XCell.Num(g.entryCount.toLong(), STYLE_INT),
+                    XCell.Num(g.totalCones, STYLE_INT),
+                    XCell.Num(g.fullBags, STYLE_INT),
+                    XCell.Num(g.remainingCones, STYLE_INT),
+                    XCell.Str(g.dateRangeDisplay, STYLE_CELL)
+                )
+            )
+        }
+        appendRow(
+            listOf(
+                XCell.Str("TOTAL", STYLE_TOTAL_LBL),
+                XCell.Str("", STYLE_TOTAL_LBL),
+                XCell.Str("", STYLE_TOTAL_LBL),
+                XCell.Str("${grandTotals.groupCount} group(s)", STYLE_TOTAL_LBL),
+                XCell.Num(grandTotals.entryCount.toLong(), STYLE_TOTAL_NUM),
+                XCell.Num(grandTotals.totalCones, STYLE_TOTAL_NUM),
+                XCell.Num(grandTotals.totalFullBags, STYLE_TOTAL_NUM),
+                XCell.Num(grandTotals.totalRemainingCones, STYLE_TOTAL_NUM),
+                XCell.Str("Strict sum", STYLE_TOTAL_LBL)
+            )
+        )
         rowNum++
 
         // Individual Entries table
@@ -209,22 +258,20 @@ object ProductionExcelExporter {
             appendRow(
                 listOf(
                     XCell.Str(colLabel, STYLE_HEADER),
+                    XCell.Str("Groups", STYLE_HEADER),
                     XCell.Str("Entries", STYLE_HEADER),
                     XCell.Str("Total Cones", STYLE_HEADER),
-                    XCell.Str("A. Indiv. Bags", STYLE_HEADER),
-                    XCell.Str("A. Indiv. Rem", STYLE_HEADER),
-                    XCell.Str("B. Combined Bags", STYLE_HEADER),
-                    XCell.Str("B. Combined Rem", STYLE_HEADER)
+                    XCell.Str("Full Bags (Strict)", STYLE_HEADER),
+                    XCell.Str("Remaining Cones", STYLE_HEADER)
                 )
             )
             items.forEach { g ->
                 appendRow(
                     listOf(
                         XCell.Str(g.label, STYLE_CELL),
+                        XCell.Num(g.groupCount.toLong(), STYLE_INT),
                         XCell.Num(g.totals.entryCount.toLong(), STYLE_INT),
                         XCell.Num(g.totals.totalCones, STYLE_INT),
-                        XCell.Num(g.totals.sumOfIndividualBags, STYLE_INT),
-                        XCell.Num(g.totals.sumOfIndividualRemaining, STYLE_INT),
                         XCell.Num(g.totals.combinedCompleteBags, STYLE_INT),
                         XCell.Num(g.totals.combinedRemainingCones, STYLE_INT)
                     )

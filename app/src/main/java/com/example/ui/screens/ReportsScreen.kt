@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.SessionWithProblems
+import com.example.domain.AppLanguage
+import com.example.domain.CenteringAnalysisEngine
 import com.example.domain.DateTimeUtil
 import com.example.domain.InspectionStatus
 import com.example.domain.LocalAppStrings
@@ -74,6 +76,7 @@ import com.example.ui.components.DeveloperCreditButton
 import com.example.ui.components.IndButtonStyle
 import com.example.ui.components.IndustrialButton
 import com.example.ui.components.IndustrialPanel
+import com.example.ui.components.IndustrialTabBar
 import com.example.ui.components.MiniSpindleMapCanvas
 import com.example.ui.components.SectionHeaderLabel
 import com.example.ui.components.StatusBadge
@@ -104,9 +107,22 @@ fun ReportsScreen(
     onUpdateNotes: (String, String) -> Unit,
     onGenerateReportImage: (SessionWithProblems) -> Unit,
     onDeleteSession: (String) -> Unit,
+    initialTab: Int = 0,
+    initialAnalysisType: CenteringAnalysisEngine.CenteringReportType? = null,
+    initialMachineFilter: String? = null,
+    initialSideFilter: String? = null,
+    initialStartDate: String? = null,
+    initialEndDate: String? = null,
+    onExportAnalysisImage: (CenteringAnalysisEngine.CenteringReportType, String?, String?, String?, String?) -> Unit = { _, _, _, _, _ -> },
+    onExportAnalysisPdf: (CenteringAnalysisEngine.CenteringReportType, String?, String?, String?, String?) -> Unit = { _, _, _, _, _ -> },
+    onExportAnalysisExcel: (CenteringAnalysisEngine.CenteringReportType, String?, String?, String?, String?) -> Unit = { _, _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val s = LocalAppStrings.current
+    val isBn = s.isBangla
+    var activeTab by remember(initialTab, initialAnalysisType) {
+        mutableStateOf(if (initialAnalysisType != null) 1 else initialTab)
+    }
     var selectedSessionId by remember(initialSessionId) { mutableStateOf(initialSessionId) }
     val selectedSession = remember(sessions, selectedSessionId) {
         selectedSessionId?.let { id -> sessions.firstOrNull { it.session.id == id } }
@@ -136,9 +152,46 @@ fun ReportsScreen(
         else sessions.filter { it.session.machineNumber.contains(q, ignoreCase = true) }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
+            .background(IndIvory)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            IndustrialTabBar(
+                labels = listOf(
+                    if (isBn) "সেশন রিপোর্ট" else "Session Reports",
+                    if (isBn) "বিশ্লেষণ রিপোর্ট" else "Analysis Reports"
+                ),
+                selectedIndex = activeTab,
+                onSelect = { activeTab = it }
+            )
+        }
+
+        if (activeTab == 1) {
+            CenteringAnalysisPanel(
+                sessions = sessions,
+                initialReportType = initialAnalysisType,
+                initialMachineFilter = initialMachineFilter,
+                initialSideFilter = initialSideFilter,
+                initialStartDate = initialStartDate,
+                initialEndDate = initialEndDate,
+                onExportImage = onExportAnalysisImage,
+                onExportPdf = onExportAnalysisPdf,
+                onExportExcel = onExportAnalysisExcel,
+                modifier = Modifier.weight(1f)
+            )
+            return@Column
+        }
+
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
             .background(IndIvory),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -289,6 +342,7 @@ fun ReportsScreen(
                 }
             }
         }
+    }
     }
 }
 

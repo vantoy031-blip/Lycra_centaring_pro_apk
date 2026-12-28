@@ -108,7 +108,7 @@ object ReportImageGenerator {
             textPaint.color = cSlate
             textPaint.textSize = 24f
             canvas.drawText(
-                "528-Spindle Symmetric Layout  •  Side A (1–264)  |  Side B (265–528)",
+                "528-Spindle Layout  •  Side A (1–262)  |  Side B (263–528)",
                 104f,
                 212f,
                 textPaint
@@ -229,7 +229,7 @@ object ReportImageGenerator {
             textPaint.color = cBlue
             textPaint.textAlign = Paint.Align.LEFT
             canvas.drawText(
-                "SIDE A  (SPINDLES 1 – 264)  •  ${sideAList.size} PROBLEM(S)",
+                "SIDE A  (SPINDLES 1 – 262)  •  ${sideAList.size} PROBLEM(S)",
                 98f,
                 diagramTop + 44f,
                 textPaint
@@ -237,15 +237,15 @@ object ReportImageGenerator {
 
             textPaint.textAlign = Paint.Align.RIGHT
             canvas.drawText(
-                "SIDE B  (SPINDLES 265 – 528)  •  ${sideBList.size} PROBLEM(S)",
+                "SIDE B  (SPINDLES 263 – 528)  •  ${sideBList.size} PROBLEM(S)",
                 WIDTH - 98f,
                 diagramTop + 44f,
                 textPaint
             )
 
-            // Exact symmetric grid: 12 columns × 22 rows = 264 spindles per side
+            // 12 columns × 23 rows fits Side A (262) and Side B (266) cleanly
             val cols = 12
-            val rows = 22
+            val rows = 23
             val gapX = 8f
             val gapY = 6f
             val problemSet = data.problemSet

@@ -20,6 +20,7 @@ import com.example.domain.ColorSpec
 import com.example.domain.ConeBagMath
 import com.example.domain.ConeColorItem
 import com.example.domain.DateTimeUtil
+import com.example.domain.ProductionCalculationEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -39,16 +40,17 @@ object ProductionReportImageGenerator {
         entries: List<ProductionEntryEntity>,
         filterTitle: String = "All Records"
     ): Bitmap = withContext(Dispatchers.Default) {
-        val visibleEntries = entries.take(MAX_DISPLAY_ROWS)
-        val hiddenCount = (entries.size - visibleEntries.size).coerceAtLeast(0)
-        val overall = ProductionSummaryHelper.overall(entries)
+        val allGroups = ProductionCalculationEngine.aggregateProductionGroups(entries)
+        val grand = ProductionCalculationEngine.calculateGrandTotals(allGroups)
+        val visibleGroups = allGroups.take(MAX_DISPLAY_ROWS)
+        val hiddenCount = (allGroups.size - visibleGroups.size).coerceAtLeast(0)
         val byColor = ProductionSummaryHelper.byColor(entries).take(10)
 
         val headerHeight = 260f
         val kpiHeight = 190f
         val tableHeaderH = 68f
         val rowH = 62f
-        val rowsBlockH = if (visibleEntries.isEmpty()) 110f else (visibleEntries.size * rowH + if (hiddenCount > 0) 56f else 0f)
+        val rowsBlockH = if (visibleGroups.isEmpty()) 110f else (visibleGroups.size * rowH + if (hiddenCount > 0) 56f else 0f)
         val colorSummaryH = if (byColor.isEmpty()) 0f else (96f + byColor.size * 52f)
         val footerH = 120f
         val height = (headerHeight + kpiHeight + tableHeaderH + rowsBlockH + colorSummaryH + footerH + 140f)
@@ -103,18 +105,18 @@ object ProductionReportImageGenerator {
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.color = cBlue
         textPaint.textSize = 26f
-        canvas.drawText("LYCRA CENTERING PRO  •  VERSION 02", 96f, 114f, textPaint)
+        canvas.drawText("LYCRA CENTERING PRO  •  VERSION 03", 96f, 114f, textPaint)
         textPaint.color = cInk
-        textPaint.textSize = 54f
-        canvas.drawText("CONE PRODUCTION REPORT", 96f, 178f, textPaint)
+        textPaint.textSize = 52f
+        canvas.drawText("BAG-WISE PRODUCTION REPORT", 96f, 178f, textPaint)
         bodyPaint.color = cSlate
-        bodyPaint.textSize = 25f
-        canvas.drawText("Filter: $filterTitle   •   Universal Rule: ${ConeBagMath.CONES_PER_BAG} Cones = 1 Complete Bag", 96f, 216f, bodyPaint)
+        bodyPaint.textSize = 24f
+        canvas.drawText("Filter: $filterTitle   •   Strict Rule: Same Count + Lot + Color (24 Cones = 1 Bag)", 96f, 216f, bodyPaint)
 
         textPaint.textAlign = Paint.Align.RIGHT
         textPaint.color = cBlue
         textPaint.textSize = 28f
-        canvas.drawText("${entries.size} ENTRY(IES)", WIDTH - 96f, 126f, textPaint)
+        canvas.drawText("${grand.groupCount} GROUP(S)", WIDTH - 96f, 126f, textPaint)
         bodyPaint.textAlign = Paint.Align.RIGHT
         bodyPaint.color = cSlate
         bodyPaint.textSize = 23f
@@ -150,9 +152,9 @@ object ProductionReportImageGenerator {
             bodyPaint.textSize = 22f
             canvas.drawText(sub, x + 28f, y + 140f, bodyPaint)
         }
-        drawKpi(64f, "COMBINED TOTAL CONES", "${overall.totalCones}", "Across ${overall.entryCount} saved production entry(ies)", cEmeraldBg, cEmerald)
-        drawKpi(64f + kpiW + gap, "A. SUM OF INDIVIDUAL BAGS", "${overall.sumOfIndividualBags} Bags", "+ ${overall.sumOfIndividualRemaining} remaining cone(s) summed", cBlueTint, cBlue)
-        drawKpi(64f + (kpiW + gap) * 2, "B. COMBINED TOTAL CONE BAGS", "${overall.combinedCompleteBags} Bags", "+ ${overall.combinedRemainingCones} remaining cone(s) combined", cAmberBg, cAmber)
+        drawKpi(64f, "TOTAL CONES (${grand.entryCount} ENTRIES)", "${grand.totalCones}", "Across ${grand.groupCount} strict group(s)", cEmeraldBg, cEmerald)
+        drawKpi(64f + kpiW + gap, "FULL BAGS (STRICT SUM)", "${grand.totalFullBags} Bags", "Sum of separate group bags", cBlueTint, cBlue)
+        drawKpi(64f + (kpiW + gap) * 2, "REMAINING CONES", "${grand.totalRemainingCones} Cones", "Never cross-group pooled", cAmberBg, cAmber)
         y += 196f
 
         fun drawSwatch(colors: List<ConeColorItem>, rect: RectF) {
@@ -176,33 +178,33 @@ object ProductionReportImageGenerator {
             canvas.drawRect(rect, stroke)
         }
 
-        // Entries table
-        val cols = floatArrayOf(82f, 165f, 380f, 610f, 1210f, 1410f, 1600f, 1800f, 2040f)
+        // Bag-wise Strict Groups table
+        val cols = floatArrayOf(82f, 165f, 380f, 600f, 1200f, 1400f, 1590f, 1790f, 1960f)
         fill.color = cBlue
         canvas.drawRoundRect(RectF(64f, y, WIDTH - 64f, y + tableHeaderH), 8f, 8f, fill)
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.color = Color.WHITE
-        textPaint.textSize = 23f
+        textPaint.textSize = 22f
         val hy = y + 42f
         canvas.drawText("#", cols[0], hy, textPaint)
         canvas.drawText("COUNT", cols[1], hy, textPaint)
         canvas.drawText("LOT", cols[2], hy, textPaint)
-        canvas.drawText("CONE TIP COLOR", cols[3], hy, textPaint)
+        canvas.drawText("COLOR COMBINATION", cols[3], hy, textPaint)
         canvas.drawText("CONES", cols[4], hy, textPaint)
         canvas.drawText("BAGS", cols[5], hy, textPaint)
         canvas.drawText("REM", cols[6], hy, textPaint)
-        canvas.drawText("DATE", cols[7], hy, textPaint)
-        canvas.drawText("TIME", cols[8], hy, textPaint)
+        canvas.drawText("ENTRIES", cols[7], hy, textPaint)
+        canvas.drawText("DATE RANGE", cols[8], hy, textPaint)
         y += tableHeaderH
 
-        if (visibleEntries.isEmpty()) {
+        if (visibleGroups.isEmpty()) {
             bodyPaint.textAlign = Paint.Align.CENTER
             bodyPaint.color = cSlate
             bodyPaint.textSize = 28f
-            canvas.drawText("No production entries match this filter.", WIDTH / 2f, y + 66f, bodyPaint)
+            canvas.drawText("No production groups match this filter.", WIDTH / 2f, y + 66f, bodyPaint)
             y += 110f
         } else {
-            visibleEntries.forEachIndexed { idx, e ->
+            visibleGroups.forEachIndexed { idx, g ->
                 if (idx % 2 == 1) {
                     fill.color = cAlt
                     canvas.drawRect(64f, y, WIDTH - 64f, y + rowH, fill)
@@ -212,39 +214,40 @@ object ProductionReportImageGenerator {
                 canvas.drawLine(64f, y + rowH, WIDTH - 64f, y + rowH, stroke)
 
                 val ry = y + 40f
-                val colors = e.colors
-                drawSwatch(colors, RectF(cols[3], y + 13f, cols[3] + 124f, y + 49f))
+                drawSwatch(g.colors, RectF(cols[3], y + 13f, cols[3] + 124f, y + 49f))
 
                 bodyPaint.textAlign = Paint.Align.LEFT
                 bodyPaint.textSize = 23f
                 bodyPaint.color = cSlate
-                canvas.drawText("${idx + 1}", cols[0], ry, bodyPaint)
+                canvas.drawText("${g.serialNumber}", cols[0], ry, bodyPaint)
                 textPaint.textSize = 24f
                 textPaint.color = cInk
-                canvas.drawText(e.countSnapshot.take(10), cols[1], ry, textPaint)
-                canvas.drawText(e.lotSnapshot.take(10), cols[2], ry, textPaint)
+                canvas.drawText(g.countLabel.take(10), cols[1], ry, textPaint)
+                canvas.drawText(g.lotLabel.take(10), cols[2], ry, textPaint)
                 bodyPaint.color = cInk
-                canvas.drawText(ColorSpec.formatColorNames(colors).take(24), cols[3] + 140f, ry, bodyPaint)
+                canvas.drawText(g.colorDisplay.take(24), cols[3] + 140f, ry, bodyPaint)
 
                 monoPaint.textSize = 26f
                 monoPaint.color = cInk
-                canvas.drawText("${e.totalCones}", cols[4], ry, monoPaint)
+                canvas.drawText("${g.totalCones}", cols[4], ry, monoPaint)
                 monoPaint.color = cBlue
-                canvas.drawText("${e.completeBags}", cols[5], ry, monoPaint)
+                canvas.drawText("${g.fullBags}", cols[5], ry, monoPaint)
                 monoPaint.color = cAmber
-                canvas.drawText("${e.remainingCones}", cols[6], ry, monoPaint)
+                canvas.drawText("${g.remainingCones}", cols[6], ry, monoPaint)
+                monoPaint.color = cSlate
+                monoPaint.textSize = 23f
+                canvas.drawText("${g.entryCount}", cols[7], ry, monoPaint)
 
                 bodyPaint.color = cSlate
-                bodyPaint.textSize = 22f
-                canvas.drawText(e.entryDate, cols[7], ry, bodyPaint)
-                canvas.drawText(DateTimeUtil.formatTime(e.entryTimeMs), cols[8], ry, bodyPaint)
+                bodyPaint.textSize = 21f
+                canvas.drawText(g.dateRangeDisplay.take(22), cols[8], ry, bodyPaint)
                 y += rowH
             }
             if (hiddenCount > 0) {
                 bodyPaint.textAlign = Paint.Align.CENTER
                 bodyPaint.color = cSlate
                 bodyPaint.textSize = 22f
-                canvas.drawText("+$hiddenCount additional entries included in Excel (.xlsx) & PDF exports.", WIDTH / 2f, y + 36f, bodyPaint)
+                canvas.drawText("+$hiddenCount additional groups included in Excel (.xlsx) & PDF exports.", WIDTH / 2f, y + 36f, bodyPaint)
                 y += 56f
             }
         }
@@ -271,9 +274,9 @@ object ProductionReportImageGenerator {
                 monoPaint.color = cInk
                 canvas.drawText("${g.totals.totalCones} cones", 1180f, y + 34f, monoPaint)
                 monoPaint.color = cBlue
-                canvas.drawText("A: ${g.totals.sumOfIndividualBags}b + ${g.totals.sumOfIndividualRemaining}c", 1500f, y + 34f, monoPaint)
+                canvas.drawText("${g.groupCount} grp  •  ${g.totals.combinedCompleteBags} full bag(s)", 1480f, y + 34f, monoPaint)
                 monoPaint.color = cAmber
-                canvas.drawText("B: ${g.totals.combinedCompleteBags}b + ${g.totals.combinedRemainingCones}c", 1900f, y + 34f, monoPaint)
+                canvas.drawText("+ ${g.totals.combinedRemainingCones} rem", 1960f, y + 34f, monoPaint)
                 y += 52f
             }
         }
@@ -340,7 +343,7 @@ object ProductionReportImageGenerator {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "Lycra Centering Pro v02 — Production Report Image")
+                putExtra(Intent.EXTRA_SUBJECT, "Lycra Centering Pro v03 — Bag-wise Production Report Image")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(intent, "Share Production Report Image").apply {

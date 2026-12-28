@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.domain.LocalAppStrings
+import com.example.performance.EffectivePerformanceTier
+import com.example.performance.LocalPerformanceTier
 import com.example.ui.theme.BarlowCondensedFamily
 import com.example.ui.theme.HindSiliguriFamily
 import com.example.ui.theme.IndAmber
@@ -57,13 +63,35 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+private val IntroBgGradient = Brush.radialGradient(
+    colors = listOf(Color(0xFF1A293B), Color(0xFF0C141E), Color(0xFF060A0F)),
+    radius = 1200f
+)
+
+private val NotchAnglesCosSin = FloatArray(36 * 2).also { arr ->
+    for (i in 0 until 36) {
+        val a = (i * (360f / 36f)) * (PI / 180.0)
+        arr[i * 2] = cos(a).toFloat()
+        arr[i * 2 + 1] = sin(a).toFloat()
+    }
+}
+
+private val SpokeAnglesCosSin = FloatArray(6 * 4).also { arr ->
+    for (i in 0 until 6) {
+        val a = (i * 60.0) * (PI / 180.0)
+        val ribA = a + (30.0 * PI / 180.0)
+        arr[i * 4] = cos(a).toFloat()
+        arr[i * 4 + 1] = sin(a).toFloat()
+        arr[i * 4 + 2] = cos(ribA).toFloat()
+        arr[i * 4 + 3] = sin(ribA).toFloat()
+    }
+}
+
 /**
  * Offline cinematic 4-scene opening animation (~4.2s):
- * Scene 1: Dark industrial machine chamber with rotating precision Lycra textile wheel.
- * Scene 2: Focused volumetric torchlight beam sweeps across the spinning wheel with metallic highlights & dust motes.
- * Scene 3: Smooth dissolve from wheel into the metallic LYCRA CENTERING PRO crest & optional chime.
- * Scene 4: Smooth fade-out into the main dashboard.
- * Respects system reduced-motion preferences with a clean static logo reveal.
+ * - Respects system reduced-motion preferences & PerformanceTier (POWER_SAVING uses fast static crest reveal,
+ *   BALANCED disables floating dust motes & heavy background grid lines).
+ * - Pauses automatically on Lifecycle.ON_PAUSE so zero frames burn battery while backgrounded.
  */
 @Composable
 fun LycraIntroOverlay(
@@ -74,6 +102,8 @@ fun LycraIntroOverlay(
 ) {
     val context = LocalContext.current
     val s = LocalAppStrings.current
+    val perfTier = LocalPerformanceTier.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val reduceMotion = remember(context) {
         runCatching {
@@ -84,30 +114,48 @@ fun LycraIntroOverlay(
             ) == 0f
         }.getOrDefault(false)
     }
+    val useStaticReveal = reduceMotion || perfTier == EffectivePerformanceTier.POWER_SAVING
+    val isHighTier = perfTier == EffectivePerformanceTier.HIGH
+
+    var isResumed by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val progress = remember { Animatable(0f) }
     var chimePlayed by remember { mutableStateOf(false) }
 
-    LaunchedEffect(reduceMotion) {
-        if (reduceMotion) {
+    LaunchedEffect(useStaticReveal, isResumed) {
+        if (!isResumed) return@LaunchedEffect
+        if (useStaticReveal) {
             progress.snapTo(0.76f)
             if (soundEnabled && !chimePlayed) {
                 chimePlayed = true
                 onPlayChime()
             }
-            delay(1300L)
+            delay(if (reduceMotion) 1100L else 900L)
             onFinished()
         } else {
+            val remaining = (1f - progress.value).coerceAtLeast(0f)
+            val remainingMs = (remaining * 4200f).toInt().coerceAtLeast(16)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 4200, easing = LinearEasing)
+                animationSpec = tween(durationMillis = remainingMs, easing = LinearEasing)
             )
             onFinished()
         }
     }
 
     val p = progress.value
-    val chimeReady = p >= 0.62f && soundEnabled && !reduceMotion
+    val chimeReady = p >= 0.62f && soundEnabled && !useStaticReveal
     LaunchedEffect(chimeReady) {
         if (chimeReady && !chimePlayed) {
             chimePlayed = true
@@ -147,100 +195,101 @@ fun LycraIntroOverlay(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer { alpha = overlayAlpha }
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFF1A293B), Color(0xFF0C141E), Color(0xFF060A0F)),
-                    radius = 1200f
-                )
-            )
+            .background(IntroBgGradient)
     ) {
         // Scene 1 & 2: Canvas industrial environment, Lycra wheel & volumetric torchlight beam
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val minDim = size.minDimension
-            val wheelRadius = (minDim * 0.24f).coerceIn(78f, 175f)
+        if (!useStaticReveal) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val minDim = size.minDimension
+                val wheelRadius = (minDim * 0.24f).coerceIn(78f, 175f)
 
-            // Subtle machined background grid lines
-            val gridStep = 56f
-            val gridColor = Color(0xFF283A4E).copy(alpha = 0.22f)
-            var gx = 0f
-            while (gx < size.width) {
-                drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f)
-                gx += gridStep
-            }
-            var gy = 0f
-            while (gy < size.height) {
-                drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
-                gy += gridStep
-            }
-
-            // Ambient soft spotlight under wheel
-            val beamTargetX = cx + (beamSweep - 0.5f) * wheelRadius * 2.2f
-            val lightIntensity = if (beamAlpha > 0f) beamAlpha else 0.18f
-
-            if (wheelAlpha > 0.01f) {
-                drawLycraTextileWheel(
-                    cx = cx,
-                    cy = cy,
-                    radius = wheelRadius,
-                    angleDeg = wheelAngleDeg,
-                    alpha = wheelAlpha,
-                    highlightX = beamTargetX,
-                    highlightStrength = lightIntensity
-                )
-            }
-
-            // Volumetric Torchlight Cone sweeping from left side across the wheel
-            if (beamAlpha > 0.01f) {
-                val origin = Offset(-size.width * 0.08f, cy - size.height * 0.24f)
-                val targetTop = Offset(beamTargetX - wheelRadius * 0.1f, cy - wheelRadius * 1.15f)
-                val targetBot = Offset(beamTargetX + wheelRadius * 0.45f, cy + wheelRadius * 1.2f)
-
-                val conePath = Path().apply {
-                    moveTo(origin.x, origin.y)
-                    lineTo(targetTop.x + size.width * 0.26f, targetTop.y)
-                    lineTo(targetBot.x + size.width * 0.34f, targetBot.y)
-                    close()
+                // Subtle machined background grid lines (HIGH tier only)
+                if (isHighTier) {
+                    val gridStep = 64f
+                    val gridColor = Color(0xFF283A4E).copy(alpha = 0.20f)
+                    var gx = 0f
+                    while (gx < size.width) {
+                        drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f)
+                        gx += gridStep
+                    }
+                    var gy = 0f
+                    while (gy < size.height) {
+                        drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
+                        gy += gridStep
+                    }
                 }
-                drawPath(
-                    path = conePath,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFFFFF4D6).copy(alpha = 0.26f * beamAlpha),
-                            Color(0xFFF3DFAF).copy(alpha = 0.12f * beamAlpha),
-                            Color.Transparent
-                        ),
-                        start = origin,
-                        end = Offset(beamTargetX + wheelRadius, cy + wheelRadius * 0.6f)
+
+                // Ambient soft spotlight under wheel
+                val beamTargetX = cx + (beamSweep - 0.5f) * wheelRadius * 2.2f
+                val lightIntensity = if (beamAlpha > 0f) beamAlpha else 0.18f
+
+                if (wheelAlpha > 0.01f) {
+                    drawLycraTextileWheel(
+                        cx = cx,
+                        cy = cy,
+                        radius = wheelRadius,
+                        angleDeg = wheelAngleDeg,
+                        alpha = wheelAlpha,
+                        highlightX = beamTargetX,
+                        highlightStrength = lightIntensity
                     )
-                )
+                }
 
-                // Soft radial surface glow where beam strikes the wheel
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFFFF5D4).copy(alpha = 0.30f * beamAlpha),
-                            IndAmber.copy(alpha = 0.10f * beamAlpha),
-                            Color.Transparent
-                        ),
-                        center = Offset(beamTargetX, cy),
-                        radius = wheelRadius * 1.55f
-                    ),
-                    radius = wheelRadius * 1.55f,
-                    center = Offset(beamTargetX, cy)
-                )
+                // Volumetric Torchlight Cone sweeping from left side across the wheel
+                if (beamAlpha > 0.01f) {
+                    val origin = Offset(-size.width * 0.08f, cy - size.height * 0.24f)
+                    val targetTop = Offset(beamTargetX - wheelRadius * 0.1f, cy - wheelRadius * 1.15f)
+                    val targetBot = Offset(beamTargetX + wheelRadius * 0.45f, cy + wheelRadius * 1.2f)
 
-                // Subtle floating factory lint/dust motes inside the beam
-                for (i in 0 until 14) {
-                    val phase = (i * 0.618f) % 1f
-                    val dx = origin.x + (beamTargetX + wheelRadius - origin.x) * (0.25f + phase * 0.72f)
-                    val dy = cy + sin(p * 8f + i * 1.7f) * wheelRadius * (0.45f + (i % 3) * 0.22f)
+                    val conePath = Path().apply {
+                        moveTo(origin.x, origin.y)
+                        lineTo(targetTop.x + size.width * 0.26f, targetTop.y)
+                        lineTo(targetBot.x + size.width * 0.34f, targetBot.y)
+                        close()
+                    }
+                    drawPath(
+                        path = conePath,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFFFFF4D6).copy(alpha = 0.26f * beamAlpha),
+                                Color(0xFFF3DFAF).copy(alpha = 0.12f * beamAlpha),
+                                Color.Transparent
+                            ),
+                            start = origin,
+                            end = Offset(beamTargetX + wheelRadius, cy + wheelRadius * 0.6f)
+                        )
+                    )
+
+                    // Soft radial surface glow where beam strikes the wheel
                     drawCircle(
-                        color = Color(0xFFFFF3CC).copy(alpha = (0.35f + (i % 4) * 0.1f) * beamAlpha),
-                        radius = if (i % 3 == 0) 2.8f else 1.7f,
-                        center = Offset(dx, dy)
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFFFFF5D4).copy(alpha = 0.30f * beamAlpha),
+                                IndAmber.copy(alpha = 0.10f * beamAlpha),
+                                Color.Transparent
+                            ),
+                            center = Offset(beamTargetX, cy),
+                            radius = wheelRadius * 1.55f
+                        ),
+                        radius = wheelRadius * 1.55f,
+                        center = Offset(beamTargetX, cy)
                     )
+
+                    // Subtle floating factory lint/dust motes inside the beam (HIGH tier only)
+                    if (isHighTier) {
+                        for (i in 0 until 10) {
+                            val phase = (i * 0.618f) % 1f
+                            val dx = origin.x + (beamTargetX + wheelRadius - origin.x) * (0.25f + phase * 0.72f)
+                            val dy = cy + sin(p * 8f + i * 1.7f) * wheelRadius * (0.45f + (i % 3) * 0.22f)
+                            drawCircle(
+                                color = Color(0xFFFFF3CC).copy(alpha = (0.35f + (i % 4) * 0.1f) * beamAlpha),
+                                radius = if (i % 3 == 0) 2.8f else 1.7f,
+                                center = Offset(dx, dy)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -276,7 +325,7 @@ fun LycraIntroOverlay(
                                 .padding(horizontal = 10.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "VERSION 02",
+                                text = "VERSION 03",
                                 color = IndNavyDeep,
                                 fontFamily = BarlowCondensedFamily,
                                 fontWeight = FontWeight.ExtraBold,
@@ -407,15 +456,16 @@ private fun DrawScope.drawLycraTextileWheel(
         )
 
         // Fine machined knurled tension grooves around flange perimeter
-        val notchCount = 36
-        for (i in 0 until notchCount) {
-            val a = (i * (360f / notchCount)) * (PI / 180.0)
-            val r1 = radius * 0.88f
-            val r2 = radius * 0.93f
+        val r1 = radius * 0.88f
+        val r2 = radius * 0.93f
+        val notchColor = IndSilverGrey.copy(alpha = 0.42f * highlightStrength * alpha)
+        for (i in 0 until 36) {
+            val c = NotchAnglesCosSin[i * 2]
+            val s = NotchAnglesCosSin[i * 2 + 1]
             drawLine(
-                color = IndSilverGrey.copy(alpha = 0.42f * highlightStrength * alpha),
-                start = Offset(cx + cos(a).toFloat() * r1, cy + sin(a).toFloat() * r1),
-                end = Offset(cx + cos(a).toFloat() * r2, cy + sin(a).toFloat() * r2),
+                color = notchColor,
+                start = Offset(cx + c * r1, cy + s * r1),
+                end = Offset(cx + c * r2, cy + s * r2),
                 strokeWidth = 2f
             )
         }
@@ -442,27 +492,29 @@ private fun DrawScope.drawLycraTextileWheel(
         )
 
         // 6 radial precision lightening holes & machined ribs
+        val holeRingR = radius * 0.45f
+        val holeR = radius * 0.145f
+        val ribInner = radius * 0.25f
+        val ribOuter = radius * 0.67f
+        val holeShadowColor = Color(0xFF0A0F16).copy(alpha = alpha)
+        val holeRimColor = IndAmber.copy(alpha = (0.35f + 0.55f * highlightStrength) * alpha)
+        val ribColor = IndSilverGrey.copy(alpha = 0.35f * highlightStrength * alpha)
         for (i in 0 until 6) {
-            val a = (i * 60.0) * (PI / 180.0)
-            val holeCenter = Offset(
-                cx + cos(a).toFloat() * (radius * 0.45f),
-                cy + sin(a).toFloat() * (radius * 0.45f)
-            )
+            val base = i * 4
+            val hc = SpokeAnglesCosSin[base]
+            val hs = SpokeAnglesCosSin[base + 1]
+            val rc = SpokeAnglesCosSin[base + 2]
+            val rs = SpokeAnglesCosSin[base + 3]
+            val holeCenter = Offset(cx + hc * holeRingR, cy + hs * holeRingR)
             // Hole shadow
-            drawCircle(color = Color(0xFF0A0F16).copy(alpha = alpha), radius = radius * 0.145f, center = holeCenter)
+            drawCircle(color = holeShadowColor, radius = holeR, center = holeCenter)
             // Machined brass bevel rim
-            drawCircle(
-                color = IndAmber.copy(alpha = (0.35f + 0.55f * highlightStrength) * alpha),
-                radius = radius * 0.145f,
-                center = holeCenter,
-                style = Stroke(width = 2.6f)
-            )
+            drawCircle(color = holeRimColor, radius = holeR, center = holeCenter, style = Stroke(width = 2.6f))
             // Radial flange rib
-            val ribA = a + (30.0 * PI / 180.0)
             drawLine(
-                color = IndSilverGrey.copy(alpha = 0.35f * highlightStrength * alpha),
-                start = Offset(cx + cos(ribA).toFloat() * (radius * 0.25f), cy + sin(ribA).toFloat() * (radius * 0.25f)),
-                end = Offset(cx + cos(ribA).toFloat() * (radius * 0.67f), cy + sin(ribA).toFloat() * (radius * 0.67f)),
+                color = ribColor,
+                start = Offset(cx + rc * ribInner, cy + rs * ribInner),
+                end = Offset(cx + rc * ribOuter, cy + rs * ribOuter),
                 strokeWidth = 3f
             )
         }

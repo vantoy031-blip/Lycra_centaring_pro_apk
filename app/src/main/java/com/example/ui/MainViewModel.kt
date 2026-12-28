@@ -10,11 +10,15 @@ import com.example.data.local.SessionWithProblems
 import com.example.data.preferences.AppPreferences
 import com.example.data.preferences.UserSettings
 import com.example.domain.AppLanguage
+import com.example.domain.CenteringAnalysisEngine
 import com.example.domain.KeyDensity
 import com.example.domain.SpindleSpec
 import com.example.domain.stringsFor
 import com.example.feedback.TactileFeedbackEngine
+import com.example.performance.PerformanceMode
+import com.example.report.CenteringAnalysisExporter
 import com.example.report.ReportImageGenerator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface AppScreen {
     data object Home : AppScreen
@@ -33,9 +38,25 @@ sealed interface AppScreen {
     data object ConeToBag : AppScreen
     data object ProductionHistory : AppScreen
     data object History : AppScreen
-    data class Reports(val initialSessionId: String? = null) : AppScreen
-    data object ProductionReports : AppScreen
+    data class Reports(
+        val initialSessionId: String? = null,
+        val initialTab: Int = 0,
+        val initialAnalysisType: CenteringAnalysisEngine.CenteringReportType? = null,
+        val initialMachineFilter: String? = null,
+        val initialSideFilter: String? = null,
+        val initialStartDate: String? = null,
+        val initialEndDate: String? = null
+    ) : AppScreen
+    data class ProductionReports(
+        val initialCount: String? = null,
+        val initialLot: String? = null,
+        val initialColorKey: String? = null,
+        val initialStartDate: String? = null,
+        val initialEndDate: String? = null,
+        val initialTab: Int = 0
+    ) : AppScreen
     data class Library(val initialTab: Int = 0) : AppScreen
+    data object Joy : AppScreen
     data object Settings : AppScreen
     data object About : AppScreen
 }
@@ -236,11 +257,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun deleteAllCenteringSessions(onDeleted: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            val count = repository.deleteAllCenteringSessions()
+            _lastUndo.value = null
+            dismissReportPreview()
+            if (_currentScreen.value is AppScreen.Inspect) {
+                _currentScreen.value = AppScreen.Home
+            }
+            onDeleted(count)
+            val isBn = settings.value.language == AppLanguage.BANGLA
+            val msg = if (isBn) {
+                "$count টি সেন্টারিং সেশন মুছে ফেলা হয়েছে। প্রোডাকশন রেকর্ড ও লাইব্রেরি অক্ষুণ্ণ রয়েছে।"
+            } else {
+                "Deleted $count centering session(s). Production entries & libraries are intact."
+            }
+            _messages.tryEmit(msg)
+        }
+    }
+
     fun generateReportImage(data: SessionWithProblems) {
         reportGenerationJob?.cancel()
         _reportPreview.value = ReportPreviewState(isGenerating = true, session = data)
         reportGenerationJob = viewModelScope.launch {
-            runCatching { ReportImageGenerator.generateReportBitmap(data) }
+            runCatching { withContext(Dispatchers.Default) { ReportImageGenerator.generateReportBitmap(data) } }
                 .onSuccess { bmp ->
                     _reportPreview.value = ReportPreviewState(
                         isGenerating = false,
@@ -253,6 +293,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _reportPreview.value = ReportPreviewState()
                     _messages.tryEmit("Failed to generate report image.")
                 }
+        }
+    }
+
+    fun generateAnalysisReportImage(
+        reportType: CenteringAnalysisEngine.CenteringReportType,
+        startDate: String?,
+        endDate: String?,
+        machineFilter: String?,
+        sideFilter: String?
+    ) {
+        reportGenerationJob?.cancel()
+        val sessionsSnapshot = allSessions.value
+        _reportPreview.value = ReportPreviewState(isGenerating = true, session = null)
+        reportGenerationJob = viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.Default) {
+                    CenteringAnalysisExporter.generateBitmap(
+                        sessionsSnapshot, reportType, startDate, endDate, machineFilter, sideFilter
+                    )
+                }
+            }.onSuccess { bmp ->
+                _reportPreview.value = ReportPreviewState(isGenerating = false, bitmap = bmp, session = null)
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                _reportPreview.value = ReportPreviewState()
+                _messages.tryEmit("Failed to generate analysis report image.")
+            }
+        }
+    }
+
+    fun shareAnalysisPdf(
+        reportType: CenteringAnalysisEngine.CenteringReportType,
+        startDate: String?,
+        endDate: String?,
+        machineFilter: String?,
+        sideFilter: String?
+    ) {
+        viewModelScope.launch {
+            CenteringAnalysisExporter.sharePdf(
+                getApplication(), allSessions.value, reportType, startDate, endDate, machineFilter, sideFilter
+            ).onFailure { _messages.tryEmit("PDF export failed: ${it.localizedMessage}") }
+        }
+    }
+
+    fun shareAnalysisExcel(
+        reportType: CenteringAnalysisEngine.CenteringReportType,
+        startDate: String?,
+        endDate: String?,
+        machineFilter: String?,
+        sideFilter: String?
+    ) {
+        viewModelScope.launch {
+            CenteringAnalysisExporter.shareXlsx(
+                getApplication(), allSessions.value, reportType, startDate, endDate, machineFilter, sideFilter
+            ).onFailure { _messages.tryEmit("Excel export failed: ${it.localizedMessage}") }
         }
     }
 
@@ -325,7 +420,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { preferences.setIntroEnabled(enabled) }
     }
 
+    fun setPerformanceMode(mode: PerformanceMode) {
+        viewModelScope.launch { preferences.setPerformanceMode(mode) }
+    }
+
     override fun onCleared() {
+        reportGenerationJob?.cancel()
+        _reportPreview.value = ReportPreviewState()
         feedbackEngine.release()
         super.onCleared()
     }

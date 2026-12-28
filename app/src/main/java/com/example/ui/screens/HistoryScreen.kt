@@ -22,10 +22,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,10 +79,13 @@ fun HistoryScreen(
     onViewReport: (String) -> Unit,
     onGenerateImage: (SessionWithProblems) -> Unit,
     onDeleteSession: (String) -> Unit,
+    onDeleteAllSessions: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val s = LocalAppStrings.current
+    val v3 = s.v3
     var pendingDelete by remember { mutableStateOf<SessionWithProblems?>(null) }
+    var deleteAllStep by remember { mutableStateOf(0) }
 
     val filtered = remember(sessions, searchQuery) {
         val q = searchQuery.trim()
@@ -106,15 +111,33 @@ fun HistoryScreen(
                 .widthIn(max = 760.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            SectionHeaderLabel(s.centeringHistoryTitle)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "${groupedByMachine.size} • ${filtered.size} ${s.statSessions}",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = IbmPlexMonoFamily,
-                    color = IndCharcoal
-                )
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    SectionHeaderLabel(s.centeringHistoryTitle)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${groupedByMachine.size} • ${filtered.size} ${s.statSessions}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = IbmPlexMonoFamily,
+                            color = IndCharcoal
+                        )
+                    )
+                }
+                if (sessions.isNotEmpty()) {
+                    IndustrialButton(
+                        text = v3.deleteAllBtn,
+                        onClick = { deleteAllStep = 1 },
+                        style = IndButtonStyle.RED,
+                        icon = Icons.Default.DeleteSweep,
+                        height = 48.dp,
+                        modifier = Modifier.testTag("centering_delete_all_button")
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(10.dp))
 
             OutlinedTextField(
@@ -222,6 +245,63 @@ fun HistoryScreen(
                 IndustrialButton(
                     text = s.cancel,
                     onClick = { pendingDelete = null },
+                    style = IndButtonStyle.IVORY,
+                    height = 48.dp
+                )
+            }
+        )
+    }
+
+    if (deleteAllStep == 1) {
+        AlertDialog(
+            onDismissRequest = { deleteAllStep = 0 },
+            shape = industrialBoxShape(2.dp),
+            containerColor = IndIvoryBright,
+            icon = { Icon(Icons.Default.Warning, null, tint = IndRed) },
+            title = { Text(v3.deleteAllBtn + " (${sessions.size})", color = IndRed, fontWeight = FontWeight.Bold) },
+            text = { Text(v3.deleteAllStep1BodyCentering, color = IndCharcoal) },
+            confirmButton = {
+                IndustrialButton(
+                    text = v3.deleteAllContinueBtn,
+                    onClick = { deleteAllStep = 2 },
+                    style = IndButtonStyle.RED,
+                    height = 48.dp
+                )
+            },
+            dismissButton = {
+                IndustrialButton(
+                    text = s.cancel,
+                    onClick = { deleteAllStep = 0 },
+                    style = IndButtonStyle.IVORY,
+                    height = 48.dp
+                )
+            }
+        )
+    }
+
+    if (deleteAllStep == 2) {
+        AlertDialog(
+            onDismissRequest = { deleteAllStep = 0 },
+            shape = industrialBoxShape(2.dp),
+            containerColor = IndIvoryBright,
+            icon = { Icon(Icons.Default.DeleteSweep, null, tint = IndRed) },
+            title = { Text(v3.deleteAllStep2Title, color = IndRed, fontWeight = FontWeight.Bold) },
+            text = { Text("${sessions.size} ${s.statSessions}\n\n${v3.deleteAllStep2BodyCentering}", color = IndCharcoal) },
+            confirmButton = {
+                IndustrialButton(
+                    text = v3.deleteAllConfirmFinalBtn,
+                    onClick = {
+                        deleteAllStep = 0
+                        onDeleteAllSessions()
+                    },
+                    style = IndButtonStyle.RED,
+                    height = 48.dp
+                )
+            },
+            dismissButton = {
+                IndustrialButton(
+                    text = s.cancel,
+                    onClick = { deleteAllStep = 0 },
                     style = IndButtonStyle.IVORY,
                     height = 48.dp
                 )

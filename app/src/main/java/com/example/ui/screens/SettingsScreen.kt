@@ -55,7 +55,10 @@ import com.example.data.preferences.UserSettings
 import com.example.domain.AppLanguage
 import com.example.domain.DateTimeUtil
 import com.example.domain.KeyDensity
+import androidx.compose.material.icons.filled.Speed
 import com.example.domain.LocalAppStrings
+import com.example.performance.EffectivePerformanceTier
+import com.example.performance.PerformanceMode
 import com.example.ui.components.IndButtonStyle
 import com.example.ui.components.IndustrialButton
 import com.example.ui.components.IndustrialFilterChip
@@ -95,6 +98,10 @@ fun SettingsScreen(
     onBuildBackupJson: suspend (BackupScope) -> String,
     onImportBackupJson: (rawJson: String, overwriteExisting: Boolean) -> Unit,
     onMessage: (String) -> Unit,
+    displayRefreshHz: Float = 60f,
+    effectiveTier: EffectivePerformanceTier = EffectivePerformanceTier.HIGH,
+    observedFps: Int = 0,
+    onChangePerformanceMode: (PerformanceMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val s = LocalAppStrings.current
@@ -276,6 +283,52 @@ fun SettingsScreen(
                             onSelect = { idx -> onChangeDensity(KeyDensity.entries[idx]) }
                         )
                     }
+                }
+            }
+
+            // Performance & Display Refresh Rate
+            SectionHeaderLabel(if (s.isBangla) "পারফরম্যান্স ও রিফ্রেশ রেট" else "PERFORMANCE & REFRESH RATE")
+            IndustrialPanel(accentColor = IndNavy) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Speed, null, tint = IndNavy, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (s.isBangla) "অ্যাডাপ্টিভ রেন্ডারিং মোড" else "Adaptive Rendering Mode",
+                                style = MaterialTheme.typography.titleMedium.copy(color = IndCharcoal)
+                            )
+                            val hzInt = displayRefreshHz.toInt()
+                            val fpsLabel = if (observedFps > 0) " • ${observedFps} FPS" else ""
+                            val tierLabel = when (effectiveTier) {
+                                EffectivePerformanceTier.HIGH -> if (s.isBangla) "হাই" else "HIGH"
+                                EffectivePerformanceTier.BALANCED -> if (s.isBangla) "ব্যালেন্সড" else "BALANCED"
+                                EffectivePerformanceTier.POWER_SAVING -> if (s.isBangla) "সেভিং" else "POWER SAVE"
+                            }
+                            Text(
+                                text = if (s.isBangla) {
+                                    "ডিসপ্লে: সর্বোচ্চ ${hzInt}Hz • সক্রিয়: $tierLabel$fpsLabel"
+                                } else {
+                                    "Display: up to ${hzInt}Hz • Active: $tierLabel$fpsLabel"
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(color = IndTextMuted)
+                            )
+                        }
+                    }
+                    IndustrialTabBar(
+                        labels = PerformanceMode.entries.map { if (s.isBangla) it.labelBn else it.labelEn },
+                        selectedIndex = PerformanceMode.entries.indexOf(settings.performanceMode).coerceAtLeast(0),
+                        onSelect = { idx -> onChangePerformanceMode(PerformanceMode.entries[idx]) },
+                        modifier = Modifier.testTag("performance_mode_bar")
+                    )
+                    Text(
+                        text = if (s.isBangla) {
+                            "অটো মোডে আপনার মোবাইলের সর্বোচ্চ সমর্থিত রিফ্রেশ রেট (৬০/৯০/১২০Hz+) ব্যবহার করে এবং ফ্রেম ড্রপ হলে স্বয়ংক্রিয়ভাবে ব্যালেন্স করে।"
+                        } else {
+                            "Auto uses your device's highest supported refresh rate (60/90/120Hz+) and steps down automatically if frames drop."
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(color = IndTextMuted)
+                    )
                 }
             }
 

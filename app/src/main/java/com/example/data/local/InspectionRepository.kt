@@ -92,6 +92,9 @@ class InspectionRepository(private val dao: InspectionDao) {
         dao.deleteSession(sessionId)
     }
 
+    suspend fun deleteAllCenteringSessions(): Int =
+        dao.deleteAllCenteringSessionsOnly()
+
     suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
         val sessions = dao.getAllSessionsOnce()
         val problems = dao.getAllProblemsOnce()
